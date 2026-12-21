@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   checks:
-    name: Typecheck, unit tests and web build
+    name: Typecheck, lint, unit tests and web build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -30,6 +30,9 @@ jobs:
 
       - name: Typecheck (mobile + web)
         run: npm run typecheck
+
+      - name: Lint (mobile)
+        run: npm run lint --workspace mobile
 
       - name: Unit tests (core + mobile)
         run: npm test
