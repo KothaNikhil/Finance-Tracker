@@ -1,5 +1,7 @@
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { PANEL_OVERLAY_MEDIA, useMediaQuery } from './feature-utils';
+import { ModalFocus } from './focus';
 
 /** Material Symbols Outlined icon, as used throughout the mocks (`<span class="ms">`). */
 export function Icon({ name, className = '', fill = false }: { name: string; className?: string; fill?: boolean }) {
@@ -33,6 +35,8 @@ export function DetailPanel({
   footer?: ReactNode;
   children: ReactNode;
 }) {
+  const panelRef = useRef<HTMLElement>(null);
+  const overlay = useMediaQuery(PANEL_OVERLAY_MEDIA) && open;
   useEffect(() => {
     if (!open) return;
     document.body.classList.add('has-panel');
@@ -48,7 +52,17 @@ export function DetailPanel({
 
   return (
     <>
-      <aside className={`w-panel${open ? ' is-open' : ''}`} aria-label={label} aria-hidden={!open}>
+      <aside
+        ref={panelRef}
+        className={`w-panel${open ? ' is-open' : ''}`}
+        aria-label={label}
+        aria-hidden={!open}
+        role={overlay ? 'dialog' : undefined}
+        aria-modal={overlay || undefined}
+        tabIndex={overlay ? -1 : undefined}
+        data-autofocus={overlay || undefined}
+      >
+        {overlay && <ModalFocus target={panelRef} />}
         {open && (
           <>
             <div className="w-panel__bar">

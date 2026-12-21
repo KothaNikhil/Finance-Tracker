@@ -22,6 +22,7 @@ import { VIEW_ONLY_HINT, webDevice } from './edit-session';
 import { requestDriveAccessToken, revokeDriveAccessToken, supabase } from './auth';
 import { DRIVE_FILE_SCOPE } from './config';
 import { useDatabaseRevision } from './feature-utils';
+import { useModalFocus } from './focus';
 import { friendlyDateTime, Icon, initials, TopActionsContext } from './shell';
 import './styles.css';
 import './app-shell.css';
@@ -870,7 +871,7 @@ function SignInScreen({
 }) {
   return (
     <div className="si">
-      <section className="si__hero">
+      <aside className="si__hero" aria-label="About Finance Tracker">
         <Brand />
         <span className="t-display" style={{ maxWidth: 460 }}>Your spending, on the big screen.</span>
         <div className="si__pts">
@@ -878,7 +879,7 @@ function SignInScreen({
           <div className="si__pt"><Icon name="sync" /><div className="col gap-0"><span className="t-label">Same data as your phone</span><span className="t-small muted">Both use one file on your Google Drive. One device edits at a time; you can take over or just view.</span></div></div>
           <div className="si__pt"><Icon name="shield" /><div className="col gap-0"><span className="t-label">Nothing kept in this browser</span><span className="t-small muted">Data loads into this tab from Drive and is gone when you close it.</span></div></div>
         </div>
-      </section>
+      </aside>
 
       <main className="si__main">
         {view === 'signin' && (
@@ -1157,9 +1158,9 @@ function AppShell({
           <div className="w-brand"><span className="w-brand__mark w-brand__mark--logo"><img src="/favicon.svg" alt="" /></span><span className="w-brand__name t-heading">Finance Tracker</span></div>
           <nav className="w-nav" aria-label="Main">
             {NAV_ITEMS.map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.end} title={item.label} aria-label={item.label} className={({ isActive }) => `w-nav__item${isActive || (item.to === '/transactions' && location.pathname === '/activity') ? ' is-active' : ''}`}>
+              <NavLink key={item.to} to={item.to} end={item.end} title={item.label} className={({ isActive }) => `w-nav__item${isActive || (item.to === '/transactions' && location.pathname === '/activity') ? ' is-active' : ''}`}>
                 <Icon name={item.icon} /><span className="w-nav__label">{item.label}</span>
-                {item.to === '/transactions' && reviewCount > 0 && <span className="pill-count w-nav__count" title={`${reviewCount} need review`}>{reviewCount}</span>}
+                {item.to === '/transactions' && reviewCount > 0 && <span className="pill-count w-nav__count" title={`${reviewCount} need review`}>{reviewCount}<span className="sr-only"> need review</span></span>}
               </NavLink>
             ))}
           </nav>
@@ -1364,13 +1365,8 @@ function LockBanner({ lock, movedInfo, onTakeOver }: { lock: EditSessionState; m
 function InUseDialog({ holder, onTakeOver, onViewOnly }: { holder: EditLock | null; onTakeOver: () => Promise<void>; onViewOnly: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) onViewOnly();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [busy, onViewOnly]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, busy ? undefined : onViewOnly);
   const who = holderName(holder, 'web');
   const minutes = holder ? Math.max(0, Math.round((Date.now() - Date.parse(holder.refreshedAt)) / 60_000)) : null;
   const lastActive = minutes === null || !Number.isFinite(minutes) ? '' : minutes === 0 ? ' and was last active just now' : ` and was last active ${minutes} min ago`;
@@ -1385,7 +1381,7 @@ function InUseDialog({ holder, onTakeOver, onViewOnly }: { holder: EditLock | nu
   };
   return (
     <div className="w-modal">
-      <div className="w-dialog" role="alertdialog" aria-modal="true" aria-labelledby="iu-t">
+      <div className="w-dialog" role="alertdialog" aria-modal="true" aria-labelledby="iu-t" ref={dialogRef}>
         <div className="w-dialog__head"><span className="w-dialog__icon w-dialog__icon--review"><Icon name="devices" /></span>
           <div className="col gap-1"><span id="iu-t" className="t-heading">In use on {who}</span>
             <span className="t-small muted">Only one device can edit at a time, so changes never overwrite each other.{holder ? ` ${capitalize(who)} has been editing since ${lockTime(holder.acquiredAt)}${lastActive}.` : ''}</span></div></div>
@@ -1417,12 +1413,14 @@ function ConflictDialog({
   onKeepTab: () => void;
 }) {
   const navigate = useNavigate();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef);
   const driveDate = driveTime ? new Date(driveTime) : null;
   const time = (date: Date) => date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
   const changes = `${pendingChanges} unsaved ${pendingChanges === 1 ? 'change' : 'changes'}`;
   return (
     <div className="w-modal">
-      <div className="w-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cf-t">
+      <div className="w-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cf-t" ref={dialogRef}>
         <div className="w-dialog__head"><span className="w-dialog__icon w-dialog__icon--danger"><Icon name="sync_problem" /></span>
           <div className="col gap-1"><span id="cf-t" className="t-heading">Drive has a newer version</span>
             <span className="t-small muted">Another device saved changes to Drive{driveDate ? ` at ${time(driveDate)}` : ''}, after this tab loaded the file{loadedAt ? ` at ${time(loadedAt)}` : ''}. This tab also has {changes}. Only one version can be kept.</span></div></div>
@@ -1440,13 +1438,8 @@ function ConflictDialog({
 }
 
 function ShortcutsDialog({ onClose }: { onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, onClose);
   const rows: [string, string][] = [
     ['/', 'Search Activity'],
     ['?', 'Show keyboard shortcuts'],
@@ -1454,7 +1447,7 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   ];
   return (
     <div className="w-modal" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="w-dialog" role="dialog" aria-modal="true" aria-labelledby="ks-t">
+      <div className="w-dialog" role="dialog" aria-modal="true" aria-labelledby="ks-t" ref={dialogRef}>
         <div className="w-dialog__head"><span className="w-dialog__icon"><Icon name="keyboard" /></span>
           <div className="col gap-1"><span id="ks-t" className="t-heading">Keyboard shortcuts</span><span className="t-small muted">Work faster on a big screen.</span></div></div>
         <div className="col gap-0">
@@ -1478,6 +1471,8 @@ function RestoreSnapshotDialog({
   const [snapshots, setSnapshots] = useState<SnapshotFile[] | null>(null);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, busyId === null ? onClose : undefined);
   useEffect(() => {
     let active = true;
     onList().then((files) => active && setSnapshots(files)).catch((reason) => active && setError(reason instanceof Error ? reason.message : 'Could not list snapshots.'));
@@ -1487,7 +1482,7 @@ function RestoreSnapshotDialog({
   }, [onList]);
   return (
     <div className="w-modal">
-      <div className="w-dialog" role="dialog" aria-modal="true" aria-labelledby="rs-t">
+      <div className="w-dialog" role="dialog" aria-modal="true" aria-labelledby="rs-t" ref={dialogRef}>
         <div className="w-dialog__head"><span className="w-dialog__icon"><Icon name="history" /></span>
           <div className="col gap-1"><span id="rs-t" className="t-heading">Restore a snapshot</span><span className="t-small muted">Opens an earlier copy of your data. It replaces {LIVE_FILE_LABEL} on Drive the next time this tab saves.</span></div></div>
         {error && <div className="banner banner--danger" role="alert"><Icon name="error" /><div className="banner__copy t-small">{error}</div></div>}

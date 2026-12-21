@@ -26,6 +26,7 @@ import { getDb } from '@finance-tracker/core/db/runtime';
 import { ilog, resetImportLog } from '@finance-tracker/core/import/import-log';
 import { useDatabaseRevision } from './feature-utils';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
+import { useModalFocus } from './focus';
 import { DetailPanel, Icon, MONTHS_SHORT, formatInr, friendlyDateTime, longDate, shortDate } from './shell';
 import { TransactionDetailPanel } from './TransactionsPage';
 import './ImportPage.css';
@@ -680,7 +681,6 @@ export function ImportPage() {
             className={`drop drop--big${dragging ? ' is-over' : ''}`}
             role="button"
             tabIndex={0}
-            aria-label="Drop statements here, or choose files"
             onClick={openChooser}
             onKeyDown={onDropKeyDown}
           >
@@ -710,7 +710,6 @@ export function ImportPage() {
               className={`drop${dragging ? ' is-over' : ''}`}
               role="button"
               tabIndex={0}
-              aria-label="Add more files: drop here or click to choose"
               onClick={openChooser}
               onKeyDown={onDropKeyDown}
             >
@@ -898,19 +897,37 @@ export function ImportPage() {
         onClose={closePicker}
       />}
 
-      {revertTarget && <div className="w-modal" role="presentation" onClick={() => setRevertTarget(null)}>
-        <div className="w-dialog" role="alertdialog" aria-modal="true" aria-labelledby="revert-title" onClick={(event) => event.stopPropagation()}>
-          <div className="w-dialog__head">
-            <span className="w-dialog__icon w-dialog__icon--danger"><span className="ms" aria-hidden="true">undo</span></span>
-            <div className="col gap-1"><span className="t-heading" id="revert-title">Revert import #{revertTarget.importId}?</span>
-              <span className="t-small muted">{revertTarget.title}. All transactions added by every file in this batch will be removed, including any edits made to them since.</span></div>
-          </div>
-          <div className="w-dialog__actions">
-            <button type="button" className="btn" autoFocus onClick={() => setRevertTarget(null)}>Cancel</button>
-            <button type="button" className="btn btn--danger" disabled={readOnly} onClick={() => revert(revertTarget.importId)}><span className="ms" aria-hidden="true">undo</span>Revert import</button>
-          </div>
+      {revertTarget && <RevertImportDialog
+        target={revertTarget}
+        readOnly={readOnly}
+        onCancel={() => setRevertTarget(null)}
+        onRevert={() => revert(revertTarget.importId)}
+      />}
+    </div>
+  );
+}
+
+function RevertImportDialog({ target, readOnly, onCancel, onRevert }: {
+  target: { importId: number; title: string };
+  readOnly: boolean;
+  onCancel: () => void;
+  onRevert: () => void;
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, onCancel);
+  return (
+    <div className="w-modal" role="presentation" onClick={onCancel}>
+      <div className="w-dialog" role="alertdialog" aria-modal="true" aria-labelledby="revert-title" ref={dialogRef} onClick={(event) => event.stopPropagation()}>
+        <div className="w-dialog__head">
+          <span className="w-dialog__icon w-dialog__icon--danger"><span className="ms" aria-hidden="true">undo</span></span>
+          <div className="col gap-1"><span className="t-heading" id="revert-title">Revert import #{target.importId}?</span>
+            <span className="t-small muted">{target.title}. All transactions added by every file in this batch will be removed, including any edits made to them since.</span></div>
         </div>
-      </div>}
+        <div className="w-dialog__actions">
+          <button type="button" className="btn" autoFocus onClick={onCancel}>Cancel</button>
+          <button type="button" className="btn btn--danger" disabled={readOnly} onClick={onRevert}><span className="ms" aria-hidden="true">undo</span>Revert import</button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -45,6 +45,7 @@ import {
 } from '@finance-tracker/core/lending/roles';
 import { useDatabaseRevision } from './feature-utils';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
+import { useModalFocus } from './focus';
 import { DetailPanel, Icon, TopActions, formatInr, initials, longDate, shortDate } from './shell';
 import './LendingPage.css';
 
@@ -659,7 +660,6 @@ function LoanDetail({
                   role={readOnly ? undefined : 'button'}
                   tabIndex={readOnly ? undefined : 0}
                   style={readOnly ? { cursor: 'default' } : undefined}
-                  aria-label={readOnly ? undefined : `${partLabel(loan.kind, entry.part)}, ${longDate(entry.isoDate)}, ${money.text}. ${entry.manual ? 'Edit entry' : 'Linked transaction details'}`}
                   onClick={readOnly ? undefined : open}
                   onKeyDown={readOnly ? undefined : activateOnKey(open)}
                 >
@@ -669,6 +669,7 @@ function LoanDetail({
                     <span className="t-caption muted truncate">{longDate(entry.isoDate)} · {detail}</span>
                   </div>
                   <span className={`t-small-em tabular${money.tone ? ` ${money.tone}` : ''}`}>{money.text}</span>
+                  {!readOnly && <span className="sr-only">. {entry.manual ? 'Edit entry' : 'Linked transaction details'}</span>}
                 </div>
               );
             })}
@@ -793,46 +794,7 @@ function Dialog({
   actions: ReactNode;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    closeRef.current = onClose;
-  }, [onClose]);
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const form = formRef.current;
-    const focusables = () => (form
-      ? [...form.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]')]
-      : []);
-    (form?.querySelector<HTMLElement>('[data-autofocus]') ?? focusables()[0])?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        closeRef.current();
-        return;
-      }
-      if (event.key !== 'Tab' || !form) return;
-      const items = focusables();
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (!form.contains(document.activeElement)) {
-        event.preventDefault();
-        first.focus();
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown, true);
-      if (previous?.isConnected) previous.focus();
-    };
-  }, []);
+  useModalFocus(formRef, onClose);
   return (
     <div className="w-modal ln" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <form

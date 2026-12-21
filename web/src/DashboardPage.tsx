@@ -267,9 +267,9 @@ export function DashboardPage() {
                   const label = `${MONTHS_SHORT[row.month - 1]} · ${formatInr(row.value)}`;
                   const selected = selectedMonth > 0 ? row.month === selectedMonth : row.value > 0;
                   return (
-                    <button key={row.month} type="button" className={`bars__col${selected ? ' is-selected' : ''}${row.value ? '' : ' is-empty'}`} title={label} aria-label={`${MONTHS_LONG[row.month - 1]} ${year}: ${formatInr(row.value)}`} aria-pressed={row.month === selectedMonth} onClick={() => selectMonth(row.month)}>
+                    <button key={row.month} type="button" className={`bars__col${selected ? ' is-selected' : ''}${row.value ? '' : ' is-empty'}`} title={label} aria-pressed={row.month === selectedMonth} onClick={() => selectMonth(row.month)}>
                       <div className="bars__stack"><div className="bars__bar" style={{ height: `${row.value ? (row.value / chartMax) * 100 : 2}%` }} /></div>
-                      <span className="bars__x">{MONTHS_SHORT[row.month - 1]}</span>
+                      <span className="bars__x">{MONTHS_SHORT[row.month - 1]}</span><span className="sr-only"> {year}: {formatInr(row.value)}</span>
                     </button>
                   );
                 })}

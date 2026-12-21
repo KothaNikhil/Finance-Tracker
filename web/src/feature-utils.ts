@@ -1,4 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+
+/** Matches the `max-width: 719px` phone breakpoint in styles.css. */
+export const PHONE_MEDIA = '(max-width: 719px)';
+/** Below the 1200px desktop breakpoint the detail panel overlays the page instead of docking. */
+export const PANEL_OVERLAY_MEDIA = '(max-width: 1199px)';
+
+export function useMediaQuery(query: string): boolean {
+  const subscribe = useCallback((notify: () => void) => {
+    const list = window.matchMedia(query);
+    list.addEventListener('change', notify);
+    return () => list.removeEventListener('change', notify);
+  }, [query]);
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
+}
 
 export function useDatabaseRevision(): number {
   const [revision, setRevision] = useState(0);
