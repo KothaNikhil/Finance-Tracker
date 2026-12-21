@@ -1,6 +1,6 @@
 # Finance Tracker — Website plan
 
-Status: **in progress** — Phases 0–4 built on `feat/web-platform`, including the single-editor lock (§2.1a). Written 2026-11-23, updated 2026-11-25.
+Status: **in progress** — Phases 0–4 built on `feat/web-platform`, including the single-editor lock (§2.1a). Phase 5 accessibility and tests done; performance and hosting next. Written 2026-11-23, updated 2026-12-21.
 
 A browser version of the Finance Tracker app with the same features as the phone app, built for
 large imports and big screens, and still usable at tablet and phone widths.
@@ -249,6 +249,11 @@ In order of value:
 
 ### Phase 5 — Polish and hosting
 - Accessibility pass (keyboard, focus, contrast), performance pass (10k+ rows), Playwright smoke tests.
+  - Done: dialog and panel focus, screen-reader names, axe checks on every page (contrast and
+    keyboard shortcuts left for later), e2e tests for sync, export, Home and Settings, and CI.
+  - Measured, not yet fixed: Activity scrolling and opening a transaction are slow on a CPU slowed
+    4x (about 0.5 s per scroll step, about 2 s to open); saving and importing freeze the page briefly; the
+    Activity page loads the Excel export code before it is needed.
 - Deploy to Cloudflare Pages or Netlify. Add the production origin to Google + Supabase.
 - **Exit:** the hosted site works end to end with your real account.
 

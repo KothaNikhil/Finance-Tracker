@@ -30,3 +30,35 @@ Only one device edits at a time. An edit lock (`finance-session.json` on Drive) 
 that is editing; opening a second device asks **Take over** or **View only**. In view only nothing
 is editable. The website is also read-only while offline. Every upload checks the lock and the Drive
 revision first. See `docs/WEB_PLAN.md` §2.1a.
+
+## Tests
+
+```powershell
+npm run test --workspace web       # unit tests (vitest)
+npm run test:e2e --workspace web   # Playwright, starts the dev server on port 4173
+```
+
+CI (`.github/workflows/ci.yml`) runs both on every pull request, plus the typecheck, the core and
+mobile unit tests, and the web build.
+
+The e2e tests never reach Google or Supabase. `e2e/fixtures.ts` provides:
+
+- `seedFakeSession(page)`: a signed-in Supabase session and Google token client.
+- `mockDrive(page, bytes, { lockHeldByPhone })`: a fake Drive that keeps the live file, snapshots and
+  the `finance-session.json` edit lock in memory. It returns what it saw (`liveUploads`,
+  `snapshotNames`, `lock()`) and can simulate another device saving (`saveFromAnotherDevice()`).
+- `createSampleDatabase()` / `createDatabaseWithTransactions(n)` to build the starting file, and
+  `queryScalar(bytes, sql)` to check an uploaded file.
+
+`e2e/accessibility.spec.ts` runs axe on every page at desktop and phone widths. Colour contrast is
+left out on purpose.
+
+## Accessibility conventions
+
+- Every `aria-modal` dialog calls `useModalFocus(ref, onEscape?)` from `src/focus.ts`: focus moves
+  in on open, Tab stays inside, and focus returns to the opener on close. `DetailPanel` uses the same
+  hook through `<ModalFocus>` below 1200px, where it overlays the page.
+- Prefer names from visible text. Add context for screen readers with a `.sr-only` span instead of an
+  `aria-label` that replaces the visible text.
+- `useMediaQuery` and the shared breakpoints (`PHONE_MEDIA`, `PANEL_OVERLAY_MEDIA`) live in
+  `src/feature-utils.ts`.
