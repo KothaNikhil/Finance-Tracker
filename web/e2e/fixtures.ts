@@ -8,11 +8,25 @@ import * as schema from '@finance-tracker/core/db/schema';
 import { LOCK_FILE_NAME, lockJson, parseLockJson, type EditLock } from '@finance-tracker/core/sync/lock';
 import { FOLDER_NAME, LIVE_FILE_NAME } from '../src/drive';
 
-async function createEmptyDatabase(): Promise<Database> {
-  const SQL = await initSqlJs({
+function loadSqlJs() {
+  return initSqlJs({
     locateFile: (file) => resolve(process.cwd(), '..', 'node_modules', 'sql.js', 'dist', file),
     useOldExtensionFunctions: false,
   });
+}
+
+/** Runs one scalar query against database bytes, e.g. a live file the app uploaded to the fake Drive. */
+export async function queryScalar(bytes: Uint8Array, sql: string, params: (string | number | null)[] = []): Promise<number | null> {
+  const raw = new (await loadSqlJs()).Database(bytes);
+  try {
+    return scalar(raw, sql, params);
+  } finally {
+    raw.close();
+  }
+}
+
+async function createEmptyDatabase(): Promise<Database> {
+  const SQL = await loadSqlJs();
   const raw = new SQL.Database();
   migrateSchema({
     execute: (sql) => raw.run(sql),
@@ -184,6 +198,7 @@ export async function createSampleDatabase(): Promise<Uint8Array> {
 }
 
 export async function seedFakeSession(page: Page) {
+  await page.route('**/auth/v1/logout**', (route) => route.fulfill({ status: 204, body: '' }));
   await page.addInitScript(() => {
     const userId = '00000000-0000-4000-8000-000000000001';
     const session = JSON.stringify({
