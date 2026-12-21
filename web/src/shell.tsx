@@ -1,11 +1,18 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import type { IconName } from './icon-names';
 import { PANEL_OVERLAY_MEDIA, useMediaQuery } from './feature-utils';
 import { ModalFocus } from './focus';
 
-/** Material Symbols Outlined icon, as used throughout the mocks (`<span class="ms">`). */
-export function Icon({ name, className = '', fill = false }: { name: string; className?: string; fill?: boolean }) {
-  return <span className={`ms${fill ? ' fill' : ''}${className ? ` ${className}` : ''}`} aria-hidden="true">{name}</span>;
+/** Material Symbols Outlined icon, as used throughout the mocks (`<span class="ms">`). The only way to render an icon. */
+export function Icon({ name, className = '', fill = false, style, onClick }: {
+  name: IconName;
+  className?: string;
+  fill?: boolean;
+  style?: CSSProperties;
+  onClick?: () => void;
+}) {
+  return <span className={`ms${fill ? ' fill' : ''}${className ? ` ${className}` : ''}`} style={style} aria-hidden="true" onClick={onClick}>{name}</span>;
 }
 
 export const TopActionsContext = createContext<HTMLElement | null>(null);

@@ -23,6 +23,7 @@ import { requestDriveAccessToken, revokeDriveAccessToken, supabase } from './aut
 import { DRIVE_FILE_SCOPE } from './config';
 import { useDatabaseRevision } from './feature-utils';
 import { useModalFocus } from './focus';
+import type { IconName } from './icon-names';
 import { friendlyDateTime, Icon, initials, TopActionsContext } from './shell';
 import './styles.css';
 import './app-shell.css';
@@ -50,7 +51,7 @@ interface Profile {
   email: string;
 }
 
-const NAV_ITEMS = [
+const NAV_ITEMS: { to: string; label: string; icon: IconName; end: boolean }[] = [
   { to: '/', label: 'Home', icon: 'home', end: true },
   { to: '/transactions', label: 'Activity', icon: 'history', end: false },
   { to: '/import', label: 'Import', icon: 'file_download', end: false },
@@ -958,7 +959,7 @@ function LoadingCard({ profile, info, onRetry, onSignOut }: { profile: Profile; 
     if (index === current) return info.error ? 'step step--todo' : 'step step--now';
     return 'step step--todo';
   };
-  const stepIcon = (step: LoadInfo['step']) => {
+  const stepIcon = (step: LoadInfo['step']): IconName => {
     const cls = stepClass(step);
     if (cls.includes('done')) return 'check_circle';
     if (cls.includes('now')) return 'progress_activity';
@@ -1221,7 +1222,7 @@ function AppShell({
   );
 }
 
-const SYNC_ICON: Record<SaveStatus, string> = {
+const SYNC_ICON: Record<SaveStatus, IconName> = {
   saved: 'cloud_done',
   saving: 'progress_activity',
   unsaved: 'cloud_upload',
@@ -1290,7 +1291,7 @@ function SyncPill({
     error: 'Not saved · retry',
   }[status];
   // While another device edits, the lock state replaces the save state.
-  const lockPill = lock?.mode === 'view-only' && status !== 'reconnect'
+  const lockPill: { cls: string; icon: IconName; text: string } | null = lock?.mode === 'view-only' && status !== 'reconnect'
     ? lock.reason === 'in-use'
       ? { cls: 'inuse', icon: 'devices', text: `In use on ${holderName(lock.holder, 'web')}` }
       : lock.reason === 'moved' || lock.reason === 'discarded'

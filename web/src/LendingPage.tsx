@@ -46,6 +46,7 @@ import {
 import { useDatabaseRevision } from './feature-utils';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
 import { useModalFocus } from './focus';
+import type { IconName } from './icon-names';
 import { DetailPanel, Icon, TopActions, formatInr, initials, longDate, shortDate } from './shell';
 import './LendingPage.css';
 
@@ -120,7 +121,7 @@ function partLabel(kind: LoanKind, part: LoanPart | null): string {
   return part == null ? 'Entry' : loanFlowLabel(loanFlowOf(kind, part));
 }
 
-function partIcon(kind: LoanKind, part: LoanPart | null): { name: string; tone: string } {
+function partIcon(kind: LoanKind, part: LoanPart | null): { name: IconName; tone: string } {
   if (part === 'interest') return { name: 'percent', tone: 'c-accent' };
   if (part == null) return { name: 'swap_horiz', tone: 'muted' };
   const moneyIn = roleDirection(roleForLoanPart(kind, part)) === 'in';
@@ -663,7 +664,7 @@ function LoanDetail({
                   onClick={readOnly ? undefined : open}
                   onKeyDown={readOnly ? undefined : activateOnKey(open)}
                 >
-                  <span className="hist__dot"><span className={`ms ${icon.tone}`} aria-hidden="true">{icon.name}</span></span>
+                  <span className="hist__dot"><Icon name={icon.name} className={icon.tone} /></span>
                   <div className="col gap-0" style={{ minWidth: 0 }}>
                     <span className="t-label">{partLabel(loan.kind, entry.part)}{entry.split && <> <span className="badge">Split</span></>}</span>
                     <span className="t-caption muted truncate">{longDate(entry.isoDate)} · {detail}</span>
@@ -783,7 +784,7 @@ function Dialog({
   actions,
 }: {
   id: string;
-  icon: string;
+  icon: IconName;
   tone?: 'danger';
   title: string;
   subtitle?: string;
@@ -835,9 +836,9 @@ function DateField({ id, label, value, onChange, readOnly }: { id: string; label
   return (
     <Field id={id} label={label}>
       <input ref={ref} id={id} type="date" value={value} readOnly={readOnly} required onChange={(event) => onChange(event.target.value)} />
-      <span
-        className="ms muted field__icon"
-        aria-hidden="true"
+      <Icon
+        name="calendar_today"
+        className="muted field__icon"
         onClick={() => {
           if (readOnly) return;
           try {
@@ -846,7 +847,7 @@ function DateField({ id, label, value, onChange, readOnly }: { id: string; label
             ref.current?.focus();
           }
         }}
-      >calendar_today</span>
+      />
     </Field>
   );
 }
