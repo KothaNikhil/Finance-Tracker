@@ -330,10 +330,11 @@ export function DashboardPage() {
                   );
                 })}
                 {rest.length > 0 && (
-                  <button type="button" className="brk__row" aria-label={`Everything else (${rest.length}): show all categories`} onClick={() => setShowAllCategories(true)}>
-                    <span className="brk__em">•</span>
+                  <button type="button" className="brk__row" onClick={() => setShowAllCategories(true)}>
+                    <span className="brk__em" aria-hidden="true">•</span>
                     <div className="brk__main"><span className="t-label">Everything else ({rest.length})</span><div className="brk__track"><div className="brk__fill" style={{ width: barWidth(share(restPaise)) }} /></div></div>
                     <span className="brk__amt t-small-em">{formatInr(restPaise)}</span><span className="brk__pct t-caption muted">{share(restPaise).toFixed(1)}%</span>
+                    <span className="sr-only">: show all categories</span>
                   </button>
                 )}
               </div>

@@ -66,7 +66,10 @@ export function useModalFocus(ref: RefObject<HTMLElement | null>, onEscape?: () 
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
-      if (opener?.isConnected) opener.focus();
+      // StrictMode re-runs effects on a dialog that is still open; only a closed dialog hands focus back.
+      const stillOpen = root.isConnected && root.getAttribute('aria-modal') === 'true';
+      const focusLost = document.activeElement === document.body || root.contains(document.activeElement);
+      if (!stillOpen && focusLost && opener?.isConnected) opener.focus();
     };
   }, [ref, opener]);
 }

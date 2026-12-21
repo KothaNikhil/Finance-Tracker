@@ -1126,7 +1126,7 @@ function AppShell({
       </main>
     </div>
   ) : (
-    <Suspense fallback={<div className="w-fallback" role="status"><span className="t-small muted">Loading…</span></div>}>
+    <Suspense fallback={<main className="w-fallback" aria-busy="true"><span className="t-small muted" role="status">Loading…</span></main>}>
       <Routes>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/transactions" element={<TransactionsPage search={search} onSearchChange={setSearch} />} />

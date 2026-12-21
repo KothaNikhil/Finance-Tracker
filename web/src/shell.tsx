@@ -35,7 +35,7 @@ export function DetailPanel({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  const panelRef = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const overlay = useMediaQuery(PANEL_OVERLAY_MEDIA) && open;
   useEffect(() => {
     if (!open) return;
@@ -52,12 +52,12 @@ export function DetailPanel({
 
   return (
     <>
-      <aside
+      <div
         ref={panelRef}
         className={`w-panel${open ? ' is-open' : ''}`}
         aria-label={label}
         aria-hidden={!open}
-        role={overlay ? 'dialog' : undefined}
+        role={overlay ? 'dialog' : 'complementary'}
         aria-modal={overlay || undefined}
         tabIndex={overlay ? -1 : undefined}
         data-autofocus={overlay || undefined}
@@ -75,7 +75,7 @@ export function DetailPanel({
             {footer && <div className="w-panel__foot">{footer}</div>}
           </>
         )}
-      </aside>
+      </div>
       <div className={`w-scrim${open ? ' is-open' : ''}`} onClick={onClose} />
     </>
   );
