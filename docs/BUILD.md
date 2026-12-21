@@ -176,5 +176,4 @@ npm run lint --workspace mobile            # ESLint (expo)
 npm run test:e2e --workspace web           # Playwright e2e (web)
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of these on every pull request except the mobile lint, which
-is not in CI yet.
+CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
