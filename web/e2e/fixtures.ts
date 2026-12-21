@@ -282,6 +282,7 @@ export async function seedFakeSession(page: Page) {
   });
 }
 
+const GOOGLE_APIS = 'https://www.googleapis.com/**';
 const LIVE_FILE_ID = 'playwright-live-db';
 const LOCK_FILE_ID = 'playwright-edit-lock';
 const FOLDER_ID = 'playwright-folder';
@@ -323,6 +324,7 @@ function phoneLock(now: number): EditLock {
 /**
  * A stateful stand-in for the Drive v3 endpoints the website calls: folder, live file (download,
  * revision, upload), snapshots, and the `finance-session.json` edit lock with Drive-style versions.
+ * Calling it again replaces the page's fake Drive with a fresh one.
  */
 export async function mockDrive(page: Page, databaseBytes: Uint8Array | null, options: FakeDriveOptions = {}): Promise<FakeDrive> {
   let liveBytes = databaseBytes;
@@ -345,7 +347,8 @@ export async function mockDrive(page: Page, databaseBytes: Uint8Array | null, op
   const liveEtag = () => ({ etag: `"revision-${liveRevision}"` });
   const lockListing = () => (lockFile ? [{ id: LOCK_FILE_ID, name: LOCK_FILE_NAME, createdTime: FILE_CREATED_AT }] : []);
 
-  await page.route('https://www.googleapis.com/**', async (route) => {
+  await page.unroute(GOOGLE_APIS);
+  await page.route(GOOGLE_APIS, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();

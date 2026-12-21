@@ -101,10 +101,9 @@ test('money lent can create a loan from a transaction', async ({ page }) => {
 test('import rows open transaction details', async ({ page }) => {
   for (const size of [{ n: 'desktop', w: 1440, h: 900 }, { n: 'phone', w: 390, h: 844 }]) {
     await page.setViewportSize({ width: size.w, height: size.h });
-    if (size.n === 'desktop') {
-      await seedFakeSession(page);
-      await mockDrive(page, await createSampleDatabase());
-    }
+    if (size.n === 'desktop') await seedFakeSession(page);
+    // Each width starts from the sample file; the desktop pass saves this statement to Drive.
+    await mockDrive(page, await createSampleDatabase());
     await page.goto('/import');
     await page.locator('input[type=file]').setInputFiles({ name: 'paytm-nov.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: paytmStatement() });
     const row = size.n === 'desktop'
