@@ -43,9 +43,9 @@ import { defaultLoanFlow, isTransferRole, LOAN_FLOWS, loanFlowError, loanFlowLab
 import { monthKeyOf, type TxnFilter } from '@finance-tracker/core/analytics/filter';
 import { getDb } from '@finance-tracker/core/db/runtime';
 import { inr, PHONE_MEDIA, useDatabaseRevision, useMediaQuery } from './feature-utils';
-import { downloadExport } from './export-workbook';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
 import { useModalFocus } from './focus';
+import type { IconName } from './icon-names';
 import { DetailPanel, Icon, MONTHS_LONG, MONTHS_SHORT, TopActions, formatInr, longDate, shortDate } from './shell';
 import './TransactionsPage.css';
 
@@ -160,7 +160,7 @@ function SelectBox({ label, value, display, disabled, small = true, onChange, ch
 }) {
   return (
     <label className={`field__box${small ? ' field__box--sm' : ''} act-select-box${disabled ? ' is-disabled' : ''}`} style={disabled ? { opacity: 0.6 } : undefined}>
-      <span className="act-select-value">{display}</span><span className="ms muted" aria-hidden="true">expand_more</span>
+      <span className="act-select-value">{display}</span><Icon name="expand_more" className="muted" />
       <select className="act-select" aria-label={label} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>{children}</select>
     </label>
   );
@@ -801,7 +801,7 @@ function amountLabel(min: string, max: string): string {
 /* ---------------- Toolbar of filter chips ---------------- */
 
 function ChipMenu({ id, menu, setMenu, label, icon, set, width, children }: {
-  id: Exclude<Menu, null>; menu: Menu; setMenu: (menu: Menu) => void; label: ReactNode; icon?: string; set: boolean; width?: number; children: ReactNode;
+  id: Exclude<Menu, null>; menu: Menu; setMenu: (menu: Menu) => void; label: ReactNode; icon?: IconName; set: boolean; width?: number; children: ReactNode;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const open = menu === id;
@@ -1152,7 +1152,7 @@ function TransactionDetail({
     return list;
   }, [review, txn, category, catText, othersSamePayee, categoryMap, subMap]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const chips: { key: string; icon: string; label: string; on: boolean; disabled?: boolean; toggle: () => void }[] = out
+  const chips: { key: string; icon: IconName; label: string; on: boolean; disabled?: boolean; toggle: () => void }[] = out
     ? [
       { key: 'self', icon: 'swap_horiz', label: 'Self-transfer', on: isSelf, disabled: !isSelf && selfLocked, toggle: () => run(() => setTransactionSelfTransfer(txn.id, !isSelf)) },
       { key: 'lent', icon: 'group', label: 'Money lent', on: lent, toggle: toggleLending },
@@ -1536,8 +1536,11 @@ function ExportDialog({ years, rows, filtered, defaultYear, buildFilter, multiCa
   const inYear = (txn: TransactionRow) => year === 'all' || txn.isoDate.startsWith(`${year}-`);
   const filteredCount = filtered.filter(inYear).length;
   const allCount = rows.filter(inYear).length;
-  const doExport = () => {
+  const [exporting, setExporting] = useState(false);
+  const doExport = async () => {
+    setExporting(true);
     try {
+      const { downloadExport } = await import('./export-workbook');
       const filter: TxnFilter = include === 'filters' ? buildFilter() : {};
       if (year !== 'all') {
         const y = Number(year);
@@ -1549,6 +1552,7 @@ function ExportDialog({ years, rows, filtered, defaultYear, buildFilter, multiCa
       }
       onDone(downloadExport(filter, fileName.trim() || 'Expense_Tracker'));
     } catch (reason) {
+      setExporting(false);
       onError(reason instanceof Error ? reason.message : String(reason));
       onClose();
     }
@@ -1580,7 +1584,7 @@ function ExportDialog({ years, rows, filtered, defaultYear, buildFilter, multiCa
             <button type="button" role="radio" aria-checked="false" className="seg__item" disabled title="Saving exports to Drive is available in Settings">Both</button>
           </div>
         </div>
-        <div className="w-dialog__actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn btn--primary" onClick={doExport}><Icon name="download" />Export</button></div>
+        <div className="w-dialog__actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn btn--primary" disabled={exporting} onClick={() => void doExport()}><Icon name="download" />{exporting ? 'Exporting…' : 'Export'}</button></div>
       </div>
     </div>
   );

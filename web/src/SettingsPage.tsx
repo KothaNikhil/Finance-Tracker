@@ -31,6 +31,7 @@ import { moveItem, useDatabaseRevision } from './feature-utils';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
 import { exportDatabase } from './database';
 import { useModalFocus } from './focus';
+import type { IconName } from './icon-names';
 import { friendlyDateTime, Icon, initials, longDate } from './shell';
 import { applyTheme, getStoredTheme, type ThemePreference } from './theme';
 import './SettingsPage.css';
@@ -51,7 +52,7 @@ interface SettingsPageProps {
   onExportExcel: (toDrive: boolean) => Promise<void>;
 }
 
-const NAV: ({ group: string } | { id: SettingsSection; label: string; icon: string })[] = [
+const NAV: ({ group: string } | { id: SettingsSection; label: string; icon: IconName })[] = [
   { group: 'ORGANIZE' },
   { id: 'categories', label: 'Categories', icon: 'category' },
   { id: 'modes', label: 'Payment modes', icon: 'credit_card' },
@@ -165,7 +166,7 @@ function ViewOnlyNote({ readOnly }: { readOnly: boolean }) {
 }
 
 function InfoRow({ children }: { children: ReactNode }) {
-  return <div className="lrow"><span className="ms muted" style={{ fontSize: 18 }} aria-hidden="true">info</span><span className="t-caption muted">{children}</span></div>;
+  return <div className="lrow"><Icon name="info" className="muted" style={{ fontSize: 18 }} /><span className="t-caption muted">{children}</span></div>;
 }
 
 function Modal({ labelledBy, onClose, children, role = 'dialog' }: { labelledBy: string; onClose: () => void; children: ReactNode; role?: 'dialog' | 'alertdialog' }) {
@@ -179,7 +180,7 @@ function Modal({ labelledBy, onClose, children, role = 'dialog' }: { labelledBy:
 }
 
 interface ConfirmRequest {
-  icon: string;
+  icon: IconName;
   title: string;
   body: string;
   confirmLabel: string;
@@ -409,7 +410,7 @@ function CategoriesSection() {
                   <span className="grow t-label truncate">{item.name}</span>
                   <span className="t-caption muted">{count(categoryCounts.get(item.id))}</span>
                   <RowActions name={item.name} disabled={readOnly} onEdit={() => setEditingCat({ id: item.id })} />
-                  <span className="ms muted" style={{ fontSize: 18 }} aria-hidden="true">chevron_right</span>
+                  <Icon name="chevron_right" className="muted" style={{ fontSize: 18 }} />
                 </div>
               );
             })}
@@ -460,7 +461,7 @@ function CategoriesSection() {
 
 /* ------------------------------------------------------------------ Payment modes */
 
-function modeIcon(name: string): string {
+function modeIcon(name: string): IconName {
   const value = name.toLowerCase();
   if (/\bupi\b/.test(value)) return 'qr_code_2';
   if (/\bcc\b|credit|debit|card/.test(value)) return 'credit_card';
@@ -636,7 +637,7 @@ function AppearanceSection() {
 
 /* ------------------------------------------------------------------ Drive & backups */
 
-const STATUS_BADGE: Record<SaveStatus, { className: string; icon: string; label: string }> = {
+const STATUS_BADGE: Record<SaveStatus, { className: string; icon: IconName; label: string }> = {
   saved: { className: 'badge--income', icon: 'cloud_done', label: 'Saved' },
   saving: { className: 'badge--accent', icon: 'sync', label: 'Saving…' },
   unsaved: { className: 'badge--review', icon: 'edit', label: 'Unsaved changes' },
@@ -651,7 +652,7 @@ function fileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function describeSnapshot(file: SnapshotFile): { icon: string; label: string; when: string } {
+function describeSnapshot(file: SnapshotFile): { icon: IconName; label: string; when: string } {
   const date = new Date(file.modifiedTime);
   const when = Number.isNaN(date.getTime()) ? '' : friendlyDateTime(date);
   const name = file.name;
@@ -753,7 +754,7 @@ function DriveSection(props: SettingsPageProps) {
           <div className="col gap-0"><span className="t-heading">Snapshots</span><span className="t-caption muted">Taken daily, before every import and before a conflict is resolved. The last 30 are kept.</span></div>
           <button type="button" className="icon-btn icon-btn--sm icon-btn--plain" aria-label="Refresh snapshots" disabled={busy} onClick={() => void loadSnapshots()}><Icon name="refresh" /></button>
         </div>
-        {snapshotsError && <div className="lrow"><span className="ms" style={{ fontSize: 18, color: 'var(--spend)' }} aria-hidden="true">error</span><span className="t-caption" role="alert">{snapshotsError}</span></div>}
+        {snapshotsError && <div className="lrow"><Icon name="error" style={{ fontSize: 18, color: 'var(--spend)' }} /><span className="t-caption" role="alert">{snapshotsError}</span></div>}
         {snapshots === null && <div className="lrow"><span className="t-small muted">Loading snapshots…</span></div>}
         {snapshots?.length === 0 && !snapshotsError && <div className="lrow"><span className="t-small muted">No snapshots yet.</span></div>}
         {snapshots?.map((file) => {

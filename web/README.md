@@ -66,3 +66,23 @@ left out on purpose.
   `aria-label` that replaces the visible text.
 - `useMediaQuery` and the shared breakpoints (`PHONE_MEDIA`, `PANEL_OVERLAY_MEDIA`) live in
   `src/feature-utils.ts`.
+
+## Icons
+
+Render icons only with `<Icon name="…" />` from `src/shell.tsx`. Its `name` must be one of
+`ICON_NAMES` in `src/icon-names.ts`. To use a new icon, add its Material Symbols name there.
+The build (`materialSymbolsSubset` in `vite.config.ts`) asks Google Fonts for only those glyphs,
+about 29 KB instead of the 1.1 MB full font. `src/icon-names.test.ts` rejects hand-written
+`<span className="ms">` icons, and `e2e/icons.spec.ts` fails if an icon on a page is drawn as text.
+
+## Performance notes
+
+- Measure speed on `vite build` output (`npx vite preview`), not the dev server. React's
+  development checks make the dev server several times slower.
+- Heavy, rarely used code is loaded on demand: the Excel export (`export-workbook.ts`) loads when
+  you click Export.
+- `saveImportBatch` saves in steps of `IMPORT_STEP_ROWS` and takes `{ onProgress, pause }`; the Import
+  page passes `yieldToBrowser` (`src/feature-utils.ts`) so the page keeps painting.
+- Any write that pauses between steps must run inside `runBulkWrite` (`@finance-tracker/core/db/runtime`).
+  While one runs, `App` does not upload the file (it saves when the write ends), closing the tab warns,
+  sign-out waits, and a second bulk write is refused.

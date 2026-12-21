@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { eq, inArray } from 'drizzle-orm';
 import { dryRunImportPreview, runImport, type ImportPreview, type ImportPreviewRow } from '@finance-tracker/core/import/pipeline';
@@ -19,14 +19,16 @@ import {
   revertImport,
   saveImportBatch,
   setTransactionCategory,
+  type ImportBatchProgress,
 } from '@finance-tracker/core/db/repository';
 import { cardStatementsQuery } from '@finance-tracker/core/db/queries/cards';
 import { imports, transactions } from '@finance-tracker/core/db/schema';
-import { getDb } from '@finance-tracker/core/db/runtime';
+import { getDb, isBulkWriteActive, subscribeBulkWrite } from '@finance-tracker/core/db/runtime';
 import { ilog, resetImportLog } from '@finance-tracker/core/import/import-log';
-import { useDatabaseRevision } from './feature-utils';
+import { useDatabaseRevision, yieldToBrowser } from './feature-utils';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
 import { useModalFocus } from './focus';
+import type { IconName } from './icon-names';
 import { DetailPanel, Icon, MONTHS_SHORT, formatInr, friendlyDateTime, longDate, shortDate } from './shell';
 import { TransactionDetailPanel } from './TransactionsPage';
 import './ImportPage.css';
@@ -205,6 +207,9 @@ export function ImportPage() {
   const [dragCount, setDragCount] = useState<number | null>(null);
   const [tab, setTab] = useState<PreviewTab>('new');
   const [busy, setBusy] = useState(false);
+  // Also true when an import started on an earlier visit to this page is still saving.
+  const saving = useSyncExternalStore(subscribeBulkWrite, isBulkWriteActive) || busy;
+  const [saveProgress, setSaveProgress] = useState<ImportBatchProgress | null>(null);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState<SavedResult | null>(null);
   const [notice, setNotice] = useState<{ title: string; body: string } | null>(null);
@@ -382,7 +387,7 @@ export function ImportPage() {
 
   const addFiles = (selected: FileList | File[]) => {
     const incoming = Array.from(selected);
-    if (!incoming.length) return;
+    if (!incoming.length || saving) return;
     resetImportLog();
     setSaved(null);
     setNotice(null);
@@ -516,7 +521,7 @@ export function ImportPage() {
   };
 
   const save = async () => {
-    if (busy || totalToSave === 0 || readOnly) return;
+    if (saving || totalToSave === 0 || readOnly) return;
     setBusy(true);
     setError('');
     setNotice(null);
@@ -528,7 +533,7 @@ export function ImportPage() {
         txns: item.preview!.newTxns.filter((txn) => isIncluded(txn.dedupeKey)),
         cardMeta: item.cardMeta ?? null,
       }));
-      const added = saveImportBatch(batch);
+      const added = await saveImportBatch(batch, { onProgress: setSaveProgress, pause: yieldToBrowser });
       const importId = added > 0 ? getLastImport()?.id ?? null : null;
       const duplicates = ready.flatMap((item) => item.preview?.duplicates ?? []);
       const reconciled = reconcileDuplicatesFromImport(duplicates);
@@ -558,6 +563,7 @@ export function ImportPage() {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setBusy(false);
+      setSaveProgress(null);
     }
   };
 
@@ -616,7 +622,7 @@ export function ImportPage() {
 
   const renderPill = ({ item, row }: PreviewEntry) => {
     const key = row.txn.dedupeKey;
-    if (isDeleted({ item, row })) return <span className="cat-pill"><span className="ms" style={{ fontSize: 14 }} aria-hidden="true">delete</span><span>Deleted</span></span>;
+    if (isDeleted({ item, row })) return <span className="cat-pill"><Icon name="delete" style={{ fontSize: 14 }} /><span>Deleted</span></span>;
     const display = entryCategory({ item, row });
     const review = needsCategory({ item, row });
     const open = (event: ReactMouseEvent<HTMLElement>) => {
@@ -629,7 +635,7 @@ export function ImportPage() {
     const lockProps = locked ? { disabled: true, 'aria-disabled': true, title: VIEW_ONLY_HINT } as const : {};
     if (review) {
       return <button type="button" className="cat-pill cat-pill--review" onClick={open} aria-label={label} aria-haspopup="dialog" {...lockProps}>
-        <span className="ms" style={{ fontSize: 14 }} aria-hidden="true">flag</span><span>{display ? display.label : 'Pick a category'}</span>
+        <Icon name="flag" style={{ fontSize: 14 }} /><span>{display ? display.label : 'Pick a category'}</span>
       </button>;
     }
     return <button type="button" className="cat-pill" onClick={open} aria-label={label} aria-haspopup="dialog" {...lockProps}>
@@ -656,7 +662,7 @@ export function ImportPage() {
           </div>
         </div>
 
-        {saved && <div className="banner banner--success banner--wrap" role="status"><span className="ms" aria-hidden="true">check_circle</span>
+        {saved && <div className="banner banner--success banner--wrap" role="status"><Icon name="check_circle" />
           <div className="banner__copy"><div className="t-small-em">Saved {saved.added} transaction{saved.added === 1 ? '' : 's'}{saved.importId != null ? ` · import #${saved.importId}` : ''}</div>
             <div className="t-small muted">
               From {saved.files} file{saved.files === 1 ? '' : 's'}, written to finance-live.db on Drive. {saved.review} need{saved.review === 1 ? 's' : ''} a category.
@@ -666,12 +672,12 @@ export function ImportPage() {
           {saved.importId != null && <button type="button" className="banner__action" style={{ color: 'var(--text-secondary)' }} disabled={readOnly} aria-disabled={readOnly || undefined} title={readOnly ? VIEW_ONLY_HINT : undefined} onClick={() => askRevert(saved.importId!)}>Revert</button>}
         </div>}
 
-        {notice && <div className="banner banner--success banner--wrap" role="status"><span className="ms" aria-hidden="true">undo</span>
+        {notice && <div className="banner banner--success banner--wrap" role="status"><Icon name="undo" />
           <div className="banner__copy"><div className="t-small-em">{notice.title}</div><div className="t-small muted">{notice.body}</div></div>
           <button type="button" className="banner__action" style={{ color: 'var(--text-secondary)' }} onClick={() => setNotice(null)}>Dismiss</button>
         </div>}
 
-        {error && <div className="banner banner--danger banner--wrap" role="alert"><span className="ms" aria-hidden="true">error</span>
+        {error && <div className="banner banner--danger banner--wrap" role="alert"><Icon name="error" />
           <div className="banner__copy"><div className="t-small-em">Something went wrong</div><div className="t-small muted">{error}</div></div>
           <button type="button" className="banner__action" style={{ color: 'var(--text-secondary)' }} onClick={() => setError('')}>Dismiss</button>
         </div>}
@@ -684,7 +690,7 @@ export function ImportPage() {
             onClick={openChooser}
             onKeyDown={onDropKeyDown}
           >
-            <span className="drop__icon"><span className="ms" aria-hidden="true">upload_file</span></span>
+            <span className="drop__icon"><Icon name="upload_file" /></span>
             <span className="t-heading">{dragging && dragCount ? `Drop ${dragCount} file${dragCount === 1 ? '' : 's'} to import` : 'Drop statements here'}</span>
             <span className="t-small muted">or <span className="t-link">choose files</span> · .xlsx, .xls and password-protected PDF</span>
           </div>
@@ -697,7 +703,7 @@ export function ImportPage() {
                 const caption = format.locked
                   ? (pdf ? 'Locked PDF statement' : `${format.fileTypes} · locked`)
                   : `${format.fileTypes.replace(/ · /g, ' / ')}${format.id === 'paytm' ? ' · may be locked' : ''}`;
-                return <div className="src" key={format.id}><span className="ms" aria-hidden="true">{pdf ? 'picture_as_pdf' : 'table_view'}</span>
+                return <div className="src" key={format.id}><Icon name={pdf ? 'picture_as_pdf' : 'table_view'} />
                   <div className="col gap-0"><span className="t-label">{format.name}</span><span className="t-caption muted">{caption}</span></div></div>;
               })}
             </div>
@@ -705,7 +711,7 @@ export function ImportPage() {
         </>}
 
         {files.length > 0 && <div className="grid grid-main-side imp-grid">
-          <div className="col gap-4" style={{ minWidth: 0 }}>
+          <div className="col gap-4" style={{ minWidth: 0 }} inert={saving}>
             {!isSaved && <div
               className={`drop${dragging ? ' is-over' : ''}`}
               role="button"
@@ -713,7 +719,7 @@ export function ImportPage() {
               onClick={openChooser}
               onKeyDown={onDropKeyDown}
             >
-              <span className="drop__icon"><span className="ms" aria-hidden="true">add</span></span>
+              <span className="drop__icon"><Icon name="add" /></span>
               <div className="grow col gap-0"><span className="t-label">{dragging && dragCount ? `Drop ${dragCount} file${dragCount === 1 ? '' : 's'} to import` : 'Add more files'}</span><span className="t-caption muted">Drop here or click to choose</span></div>
             </div>}
 
@@ -744,8 +750,8 @@ export function ImportPage() {
                 <table className="tbl">
                   <thead><tr>
                     <th className="c-check">{tab === 'duplicates'
-                      ? <span className="cb" aria-hidden="true"><span className="ms">check</span></span>
-                      : <button type="button" className={`cb${headerState}`} role="checkbox" aria-checked={headerState === ' is-on' ? true : headerState === ' is-mixed' ? 'mixed' : false} aria-label="Include all rows" disabled={isSaved || visibleKeys.length === 0} onClick={toggleAll}><span className="ms" aria-hidden="true">check</span></button>}</th>
+                      ? <span className="cb" aria-hidden="true"><Icon name="check" /></span>
+                      : <button type="button" className={`cb${headerState}`} role="checkbox" aria-checked={headerState === ' is-on' ? true : headerState === ' is-mixed' ? 'mixed' : false} aria-label="Include all rows" disabled={isSaved || visibleKeys.length === 0} onClick={toggleAll}><Icon name="check" /></button>}</th>
                     <th className="c-date">Date</th><th>Payee</th><th className="c-cat">Category</th><th className="c-src hide-tablet hide-with-panel">From file</th><th className="c-amt num">Amount</th>
                   </tr></thead>
                   <tbody>
@@ -756,7 +762,7 @@ export function ImportPage() {
                         const amount = signedPaise(txn);
                         return <tr className={`t-row dup${detail?.key === txn.dedupeKey ? ' is-active' : ''}`} key={`${item.id}-${position}`}
                           {...(known ? rowProps(() => openDuplicate(txn.dedupeKey), `${payeeOf(txn)}: open details`) : {})}>
-                          <td className="c-check"><span className="cb" aria-hidden="true"><span className="ms">check</span></span></td>
+                          <td className="c-check"><span className="cb" aria-hidden="true"><Icon name="check" /></span></td>
                           <td className="t-small muted">{shortDate(txn.isoDate)}</td>
                           <td><div className="col gap-0" style={{ minWidth: 0 }}><span className="t-label truncate">{payeeOf(txn)}</span>
                             <span className="t-caption muted">{known ? `Already imported${known.importId != null ? ` · #${known.importId}` : ''}` : 'Repeated in this import'}</span></div></td>
@@ -773,7 +779,7 @@ export function ImportPage() {
                         const on = isIncluded(key);
                         const amount = signedPaise(row.txn);
                         return <tr className={`t-row${detail?.key === key ? ' is-active' : ''}`} key={`${item.id}-${key}`} {...(isDeleted(entry) ? {} : rowProps(() => openEntry(entry), `${payeeOf(row.txn)}: open details`))}>
-                          <td className="c-check"><button type="button" className={`cb${on ? ' is-on' : ''}`} role="checkbox" aria-checked={on} aria-label={`Include ${payeeOf(row.txn)}`} disabled={item.status === 'saved'} onClick={() => toggleRow(key)}><span className="ms" aria-hidden="true">check</span></button></td>
+                          <td className="c-check"><button type="button" className={`cb${on ? ' is-on' : ''}`} role="checkbox" aria-checked={on} aria-label={`Include ${payeeOf(row.txn)}`} disabled={item.status === 'saved'} onClick={() => toggleRow(key)}><Icon name="check" /></button></td>
                           <td className="t-small muted">{shortDate(row.txn.isoDate)}</td>
                           <td><div className="col gap-0" style={{ minWidth: 0 }}><span className="t-label truncate">{payeeOf(row.txn)}</span></div></td>
                           <td>{renderPill(entry)}</td>
@@ -831,19 +837,25 @@ export function ImportPage() {
             <div className="card card--lg sumcard">
               <span className="t-overline muted">SUMMARY</span>
               <div className="sum__row"><span className="t-small">Files</span><span className="t-small-em">{readyFiles.length} of {files.length} {filesWord}</span></div>
-              <div className="sum__row"><span className="t-small"><span className="ms c-income" aria-hidden="true">add_circle</span>New transactions</span><span className="t-small-em tabular">{includedRows.length}</span></div>
-              <div className="sum__row"><span className="t-small"><span className="ms c-review" aria-hidden="true">flag</span>Need a category</span><span className="t-small-em tabular">{reviewCount}</span></div>
-              <div className="sum__row"><span className="t-small"><span className="ms muted" aria-hidden="true">content_copy</span>Already imported</span><span className="t-small-em tabular">{totalDuplicates} · skipped</span></div>
-              <div className="sum__row"><span className="t-small"><span className="ms muted" aria-hidden="true">link</span>Card bills matched</span><span className="t-small-em tabular">{cardMatches.total}</span></div>
+              <div className="sum__row"><span className="t-small"><Icon name="add_circle" className="c-income" />New transactions</span><span className="t-small-em tabular">{includedRows.length}</span></div>
+              <div className="sum__row"><span className="t-small"><Icon name="flag" className="c-review" />Need a category</span><span className="t-small-em tabular">{reviewCount}</span></div>
+              <div className="sum__row"><span className="t-small"><Icon name="content_copy" className="muted" />Already imported</span><span className="t-small-em tabular">{totalDuplicates} · skipped</span></div>
+              <div className="sum__row"><span className="t-small"><Icon name="link" className="muted" />Card bills matched</span><span className="t-small-em tabular">{cardMatches.total}</span></div>
               <div style={{ borderTop: 'var(--hairline) solid var(--border)' }} />
               <div className="sum__row"><span className="t-small muted">Money out</span><span className="t-small-em tabular c-spend">{formatInr(totalDebit)}</span></div>
               <div className="sum__row"><span className="t-small muted">Money in</span><span className="t-small-em tabular c-income">{formatInr(totalCredit)}</span></div>
               <div className="sum__row"><span className="t-small muted">Date range</span><span className="t-small-em">{dateRange(allDates, true)}</span></div>
               {isSaved
-                ? <button type="button" className="btn btn--block" onClick={openChooser}><span className="ms" aria-hidden="true">add</span>Import more files</button>
-                : <button type="button" className="btn btn--primary btn--block" disabled={busy || totalToSave === 0 || readOnly} aria-disabled={readOnly || undefined} onClick={() => void save()}>
-                  <span className="ms" aria-hidden="true">cloud_upload</span>{busy ? 'Saving…' : `Save ${totalToSave} transaction${totalToSave === 1 ? '' : 's'}`}
+                ? <button type="button" className="btn btn--block" onClick={openChooser}><Icon name="add" />Import more files</button>
+                : <button type="button" className="btn btn--primary btn--block" disabled={saving || totalToSave === 0 || readOnly} aria-disabled={readOnly || undefined} onClick={() => void save()}>
+                  <Icon name="cloud_upload" />{saving ? 'Saving…' : `Save ${totalToSave} transaction${totalToSave === 1 ? '' : 's'}`}
                 </button>}
+              {saveProgress && <div className="col gap-1">
+                <div className="progress" role="progressbar" aria-label="Saving transactions" aria-valuemin={0} aria-valuemax={saveProgress.total} aria-valuenow={saveProgress.saved}>
+                  <span style={{ width: `${(saveProgress.saved / saveProgress.total) * 100}%` }} />
+                </div>
+                <span className="t-caption muted tabular">Saved {saveProgress.saved.toLocaleString('en-IN')} of {saveProgress.total.toLocaleString('en-IN')}</span>
+              </div>}
               <span className="t-caption muted">{readOnly && !isSaved ? VIEW_ONLY_HINT : saveNote}</span>
             </div>
           </div>
@@ -919,13 +931,13 @@ function RevertImportDialog({ target, readOnly, onCancel, onRevert }: {
     <div className="w-modal" role="presentation" onClick={onCancel}>
       <div className="w-dialog" role="alertdialog" aria-modal="true" aria-labelledby="revert-title" ref={dialogRef} onClick={(event) => event.stopPropagation()}>
         <div className="w-dialog__head">
-          <span className="w-dialog__icon w-dialog__icon--danger"><span className="ms" aria-hidden="true">undo</span></span>
+          <span className="w-dialog__icon w-dialog__icon--danger"><Icon name="undo" /></span>
           <div className="col gap-1"><span className="t-heading" id="revert-title">Revert import #{target.importId}?</span>
             <span className="t-small muted">{target.title}. All transactions added by every file in this batch will be removed, including any edits made to them since.</span></div>
         </div>
         <div className="w-dialog__actions">
           <button type="button" className="btn" autoFocus onClick={onCancel}>Cancel</button>
-          <button type="button" className="btn btn--danger" disabled={readOnly} onClick={onRevert}><span className="ms" aria-hidden="true">undo</span>Revert import</button>
+          <button type="button" className="btn btn--danger" disabled={readOnly} onClick={onRevert}><Icon name="undo" />Revert import</button>
         </div>
       </div>
     </div>
@@ -1016,8 +1028,8 @@ function FileRow({ item, cardMatches, onRemove, onUnlock }: {
 }) {
   const [password, setPassword] = useState('');
   const pdf = item.file.name.toLowerCase().endsWith('.pdf');
-  const remove = <button type="button" className="icon-btn icon-btn--sm icon-btn--plain fq__remove" title="Remove" aria-label={`Remove ${item.file.name}`} onClick={() => onRemove(item.id)}><span className="ms" aria-hidden="true">close</span></button>;
-  let icon = pdf ? 'picture_as_pdf' : 'table_view';
+  const remove = <button type="button" className="icon-btn icon-btn--sm icon-btn--plain fq__remove" title="Remove" aria-label={`Remove ${item.file.name}`} onClick={() => onRemove(item.id)}><Icon name="close" /></button>;
+  let icon: IconName = pdf ? 'picture_as_pdf' : 'table_view';
   let tone = '';
   let sub = '';
   let right: ReactNode = null;
@@ -1026,7 +1038,7 @@ function FileRow({ item, cardMatches, onRemove, onUnlock }: {
   if (item.status === 'reading') {
     icon = 'progress_activity';
     sub = `Reading… ${item.progress}%`;
-    right = <button type="button" className="icon-btn icon-btn--sm icon-btn--plain" title="Cancel" aria-label={`Cancel reading ${item.file.name}`} onClick={() => onRemove(item.id)}><span className="ms" aria-hidden="true">close</span></button>;
+    right = <button type="button" className="icon-btn icon-btn--sm icon-btn--plain" title="Cancel" aria-label={`Cancel reading ${item.file.name}`} onClick={() => onRemove(item.id)}><Icon name="close" /></button>;
     extra = <div className="progress grow" style={{ maxWidth: 320 }} role="progressbar" aria-label={`Reading ${item.file.name}`} aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${item.progress}%` }} /></div>;
   } else if (item.status === 'locked') {
     icon = 'lock';
@@ -1051,7 +1063,7 @@ function FileRow({ item, cardMatches, onRemove, onUnlock }: {
     icon = 'help';
     tone = 'bad';
     sub = /could not recognize this file/i.test(item.message) ? UNSUPPORTED_COPY : item.message;
-    right = <button type="button" className="icon-btn icon-btn--sm icon-btn--plain" title="Remove" aria-label={`Remove ${item.file.name}`} onClick={() => onRemove(item.id)}><span className="ms" aria-hidden="true">delete</span></button>;
+    right = <button type="button" className="icon-btn icon-btn--sm icon-btn--plain" title="Remove" aria-label={`Remove ${item.file.name}`} onClick={() => onRemove(item.id)}><Icon name="delete" /></button>;
   } else {
     const preview = item.preview;
     const source = item.formatName ?? 'Statement';
@@ -1062,7 +1074,7 @@ function FileRow({ item, cardMatches, onRemove, onUnlock }: {
       tone = 'warn';
       sub = `${source} · all ${dupCount} transaction${dupCount === 1 ? ' is' : 's are'} already in your data`;
       right = item.status === 'saved'
-        ? <span className="badge badge--accent"><span className="ms" aria-hidden="true">cloud_done</span>Saved</span>
+        ? <span className="badge badge--accent"><Icon name="cloud_done" />Saved</span>
         : <div className="fq__right">{remove}<span className="badge badge--review">All duplicates</span></div>;
     } else {
       tone = 'ok';
@@ -1076,13 +1088,13 @@ function FileRow({ item, cardMatches, onRemove, onUnlock }: {
       if (preview && preview.errors.length > 0) parts.push(`${preview.errors.length} row${preview.errors.length === 1 ? '' : 's'} skipped`);
       sub = parts.join(' · ');
       right = item.status === 'saved'
-        ? <span className="badge badge--accent"><span className="ms" aria-hidden="true">cloud_done</span>Saved</span>
-        : <div className="fq__right">{remove}<span className="badge badge--income"><span className="ms" aria-hidden="true">check</span>Ready</span></div>;
+        ? <span className="badge badge--accent"><Icon name="cloud_done" />Saved</span>
+        : <div className="fq__right">{remove}<span className="badge badge--income"><Icon name="check" />Ready</span></div>;
     }
   }
 
   return <div className="fq__row">
-    <span className={`fq__ico${tone ? ` fq__ico--${tone}` : ''}`}><span className={`ms${item.status === 'reading' ? ' is-spinning' : ''}`} aria-hidden="true">{icon}</span></span>
+    <span className={`fq__ico${tone ? ` fq__ico--${tone}` : ''}`}><Icon name={icon} className={item.status === 'reading' ? 'is-spinning' : ''} /></span>
     <div className="fq__main"><span className="t-label fq__name" title={item.file.name}>{item.file.name}</span><span className="t-caption muted">{sub}</span></div>
     {right}
     {extra && <div className="fq__extra">{extra}</div>}
@@ -1160,7 +1172,7 @@ function CategoryPicker({ anchor, index, current, suggested, payee, sameCount, o
     style={{ top: position.top, left: position.left }}
   >
     <div className="pop__search">
-      <label className="field__box field__box--sm"><span className="ms muted" aria-hidden="true">search</span>
+      <label className="field__box field__box--sm"><Icon name="search" className="muted" />
         <input
           className="grow"
           autoFocus
@@ -1190,7 +1202,7 @@ function CategoryPicker({ anchor, index, current, suggested, payee, sameCount, o
           onDoubleClick={() => onSave({ categoryId: category.id, subcategoryId: null }, alsoSame && sameCount > 0)}
         >
           <span aria-hidden="true">{category.emoji ?? '🏷️'}</span><span className="grow">{category.name}</span>
-          {category.subcategories.length > 0 && <span className="ms ms-16" aria-hidden="true">chevron_right</span>}
+          {category.subcategories.length > 0 && <Icon name="chevron_right" className="ms-16" />}
         </button>)}
         {categories.length === 0 && <div className="pop__item muted">No matching category</div>}
       </div></div>
@@ -1216,7 +1228,7 @@ function CategoryPicker({ anchor, index, current, suggested, payee, sameCount, o
       {sameCount > 0
         ? <label className="row gap-1 t-small">
           <input type="checkbox" checked={alsoSame} onChange={(event) => setAlsoSame(event.target.checked)} />
-          <span className={`cb${alsoSame ? ' is-on' : ''}`} aria-hidden="true"><span className="ms">check</span></span>
+          <span className={`cb${alsoSame ? ' is-on' : ''}`} aria-hidden="true"><Icon name="check" /></span>
           Also apply to {sameCount} other “{payee}” row{sameCount === 1 ? '' : 's'}
         </label>
         : <span className="t-caption muted grow">Pick a category, then save</span>}
