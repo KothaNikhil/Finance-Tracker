@@ -43,7 +43,6 @@ import { defaultLoanFlow, isTransferRole, LOAN_FLOWS, loanFlowError, loanFlowLab
 import { monthKeyOf, type TxnFilter } from '@finance-tracker/core/analytics/filter';
 import { getDb } from '@finance-tracker/core/db/runtime';
 import { inr, PHONE_MEDIA, useDatabaseRevision, useMediaQuery } from './feature-utils';
-import { downloadExport } from './export-workbook';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
 import { useModalFocus } from './focus';
 import { DetailPanel, Icon, MONTHS_LONG, MONTHS_SHORT, TopActions, formatInr, longDate, shortDate } from './shell';
@@ -1536,8 +1535,11 @@ function ExportDialog({ years, rows, filtered, defaultYear, buildFilter, multiCa
   const inYear = (txn: TransactionRow) => year === 'all' || txn.isoDate.startsWith(`${year}-`);
   const filteredCount = filtered.filter(inYear).length;
   const allCount = rows.filter(inYear).length;
-  const doExport = () => {
+  const [exporting, setExporting] = useState(false);
+  const doExport = async () => {
+    setExporting(true);
     try {
+      const { downloadExport } = await import('./export-workbook');
       const filter: TxnFilter = include === 'filters' ? buildFilter() : {};
       if (year !== 'all') {
         const y = Number(year);
@@ -1549,6 +1551,7 @@ function ExportDialog({ years, rows, filtered, defaultYear, buildFilter, multiCa
       }
       onDone(downloadExport(filter, fileName.trim() || 'Expense_Tracker'));
     } catch (reason) {
+      setExporting(false);
       onError(reason instanceof Error ? reason.message : String(reason));
       onClose();
     }
@@ -1580,7 +1583,7 @@ function ExportDialog({ years, rows, filtered, defaultYear, buildFilter, multiCa
             <button type="button" role="radio" aria-checked="false" className="seg__item" disabled title="Saving exports to Drive is available in Settings">Both</button>
           </div>
         </div>
-        <div className="w-dialog__actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn btn--primary" onClick={doExport}><Icon name="download" />Export</button></div>
+        <div className="w-dialog__actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn btn--primary" disabled={exporting} onClick={() => void doExport()}><Icon name="download" />{exporting ? 'Exporting…' : 'Export'}</button></div>
       </div>
     </div>
   );
