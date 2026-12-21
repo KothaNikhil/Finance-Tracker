@@ -5,6 +5,11 @@ import { createSampleDatabase, expect, mockDrive, queryScalar, seedFakeSession, 
 const SAVE_TIMEOUT_MS = 15_000;
 /** Several save steps (IMPORT_STEP_ROWS each), so the progress bar shows. */
 const LARGE_IMPORT_ROWS = 1_200;
+const SLOW_IMPORT_ROWS = 2_000;
+const SLOW_CPU_RATE = 6;
+const SLOW_IMPORT_TIMEOUT_MS = 120_000;
+/** The test statements' UPI references all start with 9100. */
+const IMPORTED_ROWS_SQL = "SELECT COUNT(*) FROM transactions WHERE source_ref LIKE '9100%'";
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const IMPORT_PAYEES = ['Zomato', 'Swiggy', 'BigBasket', 'Uber India', 'Tata Power'];
 
@@ -87,7 +92,36 @@ test('a large import saves in steps with a progress bar, then reaches Drive', as
 
   await expect.poll(() => drive.liveUploads.length, { timeout: SAVE_TIMEOUT_MS }).toBeGreaterThan(0);
   const uploaded = drive.liveUploads[drive.liveUploads.length - 1];
-  expect(await queryScalar(uploaded, "SELECT COUNT(*) FROM transactions WHERE source_ref LIKE '9100%'")).toBe(LARGE_IMPORT_ROWS);
+  expect(await queryScalar(uploaded, IMPORTED_ROWS_SQL)).toBe(LARGE_IMPORT_ROWS);
+});
+
+test('autosave never uploads part of an import that is still saving', async ({ page }) => {
+  test.setTimeout(SLOW_IMPORT_TIMEOUT_MS);
+  // Without scheduler.yield the steps resume on timers, so the autosave timer can fire between them.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'scheduler', { value: undefined, configurable: true });
+  });
+  const drive = await mockDrive(page, await createSampleDatabase());
+  await page.goto('/import');
+  await page.locator('input[type=file]').setInputFiles({ name: 'paytm-slow.xlsx', mimeType: XLSX_MIME, buffer: paytmStatement(SLOW_IMPORT_ROWS) });
+  const save = page.getByRole('button', { name: `Save ${SLOW_IMPORT_ROWS} transactions` });
+  await expect(save).toBeEnabled({ timeout: SLOW_IMPORT_TIMEOUT_MS });
+
+  // A pending change starts the autosave timer; the slowed CPU makes the import outlast it.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOW_CPU_RATE });
+  await page.evaluate(() => window.dispatchEvent(new Event('finance-db-change')));
+  await save.click();
+  await expect(page.getByText(`Saved ${SLOW_IMPORT_ROWS} transactions`)).toBeVisible({ timeout: SLOW_IMPORT_TIMEOUT_MS });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+
+  await expect.poll(async () => {
+    const last = drive.liveUploads[drive.liveUploads.length - 1];
+    return last ? queryScalar(last, IMPORTED_ROWS_SQL) : null;
+  }, { timeout: SAVE_TIMEOUT_MS }).toBe(SLOW_IMPORT_ROWS);
+  for (const upload of drive.liveUploads) {
+    expect([0, SLOW_IMPORT_ROWS]).toContain(await queryScalar(upload, IMPORTED_ROWS_SQL));
+  }
 });
 
 test('Settings adds a category and saves it to Drive', async ({ page }) => {

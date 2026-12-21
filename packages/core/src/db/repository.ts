@@ -7,7 +7,16 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import { nextDataUpdatedAt } from './data-updated-at';
-import { assertWritable, deleteMeta, getDb, getMeta, setMeta } from './runtime';
+import {
+  assertWritable,
+  deleteMeta,
+  getDb,
+  getMeta,
+  runBulkWrite,
+  setMeta,
+  withoutViewOnlyGuard,
+  type FinanceDatabase,
+} from './runtime';
 import { seedDatabase } from './seed-database';
 import { lastImportQuery, summarizeLastImport, type LastImportSummary } from './queries/transactions';
 import {
@@ -339,13 +348,27 @@ export interface ImportBatchOptions {
  * record for each file. Separate records preserve credit-card metadata used for bill linking.
  *
  * Rows are categorized and inserted in steps of {@link IMPORT_STEP_ROWS}, each in its own
- * transaction, with `pause` in between so a large import doesn't freeze the page. Other code only
- * hears about the change once, at the end (`touchDataUpdatedAt`). If a step fails, the rows this
- * batch already inserted are removed again.
+ * transaction, with `pause` in between so a large import doesn't freeze the page. The whole save is a
+ * bulk write ({@link runBulkWrite}): the apps don't upload the file meanwhile, and other code hears
+ * about the change once, at the end (`touchDataUpdatedAt`). If a step fails, including when view only
+ * starts part way, the rows this batch inserted are removed again. If the database is replaced part
+ * way, the save stops with {@link DatabaseReplacedError} and touches nothing.
  */
-export async function saveImportBatch(
+export function saveImportBatch(files: ImportFileBatch[], options: ImportBatchOptions = {}): Promise<number> {
+  return runBulkWrite(() => saveImportBatchInSteps(files, options));
+}
+
+/** The database was replaced (e.g. reloaded from Drive) while an import was between steps. */
+export class DatabaseReplacedError extends Error {
+  constructor() {
+    super('Your data was reloaded during the import, so the import was not saved. Add the files again.');
+    this.name = 'DatabaseReplacedError';
+  }
+}
+
+async function saveImportBatchInSteps(
   files: ImportFileBatch[],
-  { onProgress, pause = () => Promise.resolve() }: ImportBatchOptions = {},
+  { onProgress, pause = () => Promise.resolve() }: ImportBatchOptions,
 ): Promise<number> {
   const db = getDb();
   const existing = getExistingDedupeKeys();
@@ -393,14 +416,18 @@ export async function saveImportBatch(
   try {
     for (const step of steps) {
       await pause();
+      if (getDb() !== db) throw new DatabaseReplacedError();
       const rows = step.txns.map((txn) => importedRow(txn, step.importId, index, learned, now));
       db.transaction((tx) => insertTransactionRows(tx, rows));
       saved += rows.length;
       onProgress?.({ saved, total });
     }
+    touchDataUpdatedAt();
   } catch (error) {
+    // A replaced database is closed, and the open one never had this batch: nothing to undo.
+    if (error instanceof DatabaseReplacedError) throw error;
     try {
-      deleteImportBatchRows(importIds);
+      deleteImportBatchRows(withoutViewOnlyGuard(db), importIds);
     } catch (cleanupError) {
       throw new Error(
         `${error instanceof Error ? error.message : String(error)} Part of the import was saved; revert the last import to remove it.`,
@@ -409,13 +436,15 @@ export async function saveImportBatch(
     }
     throw error;
   }
-  touchDataUpdatedAt();
   return saved;
 }
 
-/** Remove a just-inserted batch whose save failed part way. Nothing else can reference its rows yet. */
-function deleteImportBatchRows(importIds: number[]): void {
-  getDb().transaction((tx) => {
+/**
+ * Remove a just-inserted batch whose save failed part way, from the database it was written to.
+ * Nothing else can reference its rows yet.
+ */
+function deleteImportBatchRows(db: FinanceDatabase, importIds: number[]): void {
+  db.transaction((tx) => {
     tx.delete(transactions).where(inArray(transactions.importId, importIds)).run();
     tx.delete(imports).where(inArray(imports.id, importIds)).run();
   });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { eq, inArray } from 'drizzle-orm';
 import { dryRunImportPreview, runImport, type ImportPreview, type ImportPreviewRow } from '@finance-tracker/core/import/pipeline';
@@ -23,7 +23,7 @@ import {
 } from '@finance-tracker/core/db/repository';
 import { cardStatementsQuery } from '@finance-tracker/core/db/queries/cards';
 import { imports, transactions } from '@finance-tracker/core/db/schema';
-import { getDb } from '@finance-tracker/core/db/runtime';
+import { getDb, isBulkWriteActive, subscribeBulkWrite } from '@finance-tracker/core/db/runtime';
 import { ilog, resetImportLog } from '@finance-tracker/core/import/import-log';
 import { useDatabaseRevision, yieldToBrowser } from './feature-utils';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
@@ -207,6 +207,8 @@ export function ImportPage() {
   const [dragCount, setDragCount] = useState<number | null>(null);
   const [tab, setTab] = useState<PreviewTab>('new');
   const [busy, setBusy] = useState(false);
+  // Also true when an import started on an earlier visit to this page is still saving.
+  const saving = useSyncExternalStore(subscribeBulkWrite, isBulkWriteActive) || busy;
   const [saveProgress, setSaveProgress] = useState<ImportBatchProgress | null>(null);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState<SavedResult | null>(null);
@@ -385,7 +387,7 @@ export function ImportPage() {
 
   const addFiles = (selected: FileList | File[]) => {
     const incoming = Array.from(selected);
-    if (!incoming.length || busy) return;
+    if (!incoming.length || saving) return;
     resetImportLog();
     setSaved(null);
     setNotice(null);
@@ -519,7 +521,7 @@ export function ImportPage() {
   };
 
   const save = async () => {
-    if (busy || totalToSave === 0 || readOnly) return;
+    if (saving || totalToSave === 0 || readOnly) return;
     setBusy(true);
     setError('');
     setNotice(null);
@@ -709,7 +711,7 @@ export function ImportPage() {
         </>}
 
         {files.length > 0 && <div className="grid grid-main-side imp-grid">
-          <div className="col gap-4" style={{ minWidth: 0 }} inert={busy}>
+          <div className="col gap-4" style={{ minWidth: 0 }} inert={saving}>
             {!isSaved && <div
               className={`drop${dragging ? ' is-over' : ''}`}
               role="button"
@@ -845,14 +847,14 @@ export function ImportPage() {
               <div className="sum__row"><span className="t-small muted">Date range</span><span className="t-small-em">{dateRange(allDates, true)}</span></div>
               {isSaved
                 ? <button type="button" className="btn btn--block" onClick={openChooser}><Icon name="add" />Import more files</button>
-                : <button type="button" className="btn btn--primary btn--block" disabled={busy || totalToSave === 0 || readOnly} aria-disabled={readOnly || undefined} onClick={() => void save()}>
-                  <Icon name="cloud_upload" />{busy ? 'Saving…' : `Save ${totalToSave} transaction${totalToSave === 1 ? '' : 's'}`}
+                : <button type="button" className="btn btn--primary btn--block" disabled={saving || totalToSave === 0 || readOnly} aria-disabled={readOnly || undefined} onClick={() => void save()}>
+                  <Icon name="cloud_upload" />{saving ? 'Saving…' : `Save ${totalToSave} transaction${totalToSave === 1 ? '' : 's'}`}
                 </button>}
               {saveProgress && <div className="col gap-1">
                 <div className="progress" role="progressbar" aria-label="Saving transactions" aria-valuemin={0} aria-valuemax={saveProgress.total} aria-valuenow={saveProgress.saved}>
                   <span style={{ width: `${(saveProgress.saved / saveProgress.total) * 100}%` }} />
                 </div>
-                <span className="t-caption muted tabular" role="status">Saved {saveProgress.saved.toLocaleString('en-IN')} of {saveProgress.total.toLocaleString('en-IN')}</span>
+                <span className="t-caption muted tabular">Saved {saveProgress.saved.toLocaleString('en-IN')} of {saveProgress.total.toLocaleString('en-IN')}</span>
               </div>}
               <span className="t-caption muted">{readOnly && !isSaved ? VIEW_ONLY_HINT : saveNote}</span>
             </div>

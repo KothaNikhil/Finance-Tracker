@@ -3,44 +3,56 @@ import initSqlJs, { type Database as SqlJsDatabase } from 'sql.js';
 import { drizzle } from 'drizzle-orm/sql-js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as schema from '@finance-tracker/core/db/schema';
-import { configureDatabaseProvider } from '@finance-tracker/core/db/runtime';
+import { configureDatabaseProvider, isBulkWriteActive, ReadOnlyError, setReadOnly } from '@finance-tracker/core/db/runtime';
 import type { FinanceDatabase } from '@finance-tracker/core/db/runtime';
 import { migrateSchema } from '@finance-tracker/core/db/migrations';
-import { IMPORT_STEP_ROWS, revertImport, saveImportBatch, setTransactionPerson } from '@finance-tracker/core/db/repository';
+import { DatabaseReplacedError, IMPORT_STEP_ROWS, revertImport, saveImportBatch, setTransactionPerson } from '@finance-tracker/core/db/repository';
 import { seedDatabase } from '@finance-tracker/core/db/seed-database';
 import { imports, loanAllocations, loans, people, transactions } from '@finance-tracker/core/db/schema';
 
+const NOW = '2026-01-02T10:00:00.000Z';
 let raw: SqlJsDatabase;
 let db: FinanceDatabase;
 
-beforeEach(async () => {
+async function createDatabase(): Promise<{ raw: SqlJsDatabase; db: FinanceDatabase }> {
   const SQL = await initSqlJs({
     locateFile: (file) => resolve(process.cwd(), '..', 'node_modules', 'sql.js', 'dist', file),
     useOldExtensionFunctions: false,
   });
-  raw = new SQL.Database();
+  const created = new SQL.Database();
   migrateSchema({
-    execute: (sql) => raw.run(sql),
+    execute: (sql) => created.run(sql),
     all: <T>(sql: string) => {
-      const [result] = raw.exec(sql);
+      const [result] = created.exec(sql);
       if (!result) return [];
       return result.values.map((values) => Object.fromEntries(
         result.columns.map((column, index) => [column, values[index]]),
       )) as T[];
     },
   });
-  db = drizzle(raw, { schema });
+  return { raw: created, db: drizzle(created, { schema }) };
+}
+
+function useDatabase(next: FinanceDatabase) {
   const metadata = new Map<string, string>();
   configureDatabaseProvider(() => ({
-    db,
+    db: next,
     getMeta: (key) => metadata.get(key) ?? null,
     setMeta: (key, value) => { metadata.set(key, value); },
     deleteMeta: (key) => { metadata.delete(key); },
   }));
+}
+
+beforeEach(async () => {
+  ({ raw, db } = await createDatabase());
+  useDatabase(db);
   seedDatabase(db);
 });
 
-afterEach(() => raw.close());
+afterEach(() => {
+  setReadOnly(false);
+  raw.close();
+});
 
 function transaction(dedupeKey: string) {
   return {
@@ -121,6 +133,58 @@ describe('grouped import batches', () => {
 
     expect(db.select().from(transactions).all()).toEqual([]);
     expect(db.select().from(imports).all()).toEqual([]);
+  });
+
+  it('undoes the partial batch even when view only starts part way', async () => {
+    const txns = Array.from({ length: IMPORT_STEP_ROWS * 2 }, (_, index) => transaction(`lock-${index}`));
+    let pauses = 0;
+
+    await expect(saveImportBatch([{ sourceLabel: 'big.xlsx', txns }], {
+      pause: async () => {
+        pauses += 1;
+        if (pauses === 2) setReadOnly(true);
+      },
+    })).rejects.toThrow(ReadOnlyError);
+
+    expect(db.select().from(transactions).all()).toEqual([]);
+    expect(db.select().from(imports).all()).toEqual([]);
+  });
+
+  it('stops without touching a database that replaced the original part way', async () => {
+    const replacement = await createDatabase();
+    replacement.db.insert(imports).values({ sourceLabel: 'phone.xlsx', importedAt: NOW, addedCount: 2, updatedCount: 0 }).run();
+    replacement.db.insert(transactions).values([
+      { ...transaction('phone-1'), importId: 1, createdAt: NOW },
+      { ...transaction('phone-2'), importId: 1, createdAt: NOW },
+    ]).run();
+    const txns = Array.from({ length: IMPORT_STEP_ROWS * 2 }, (_, index) => transaction(`swap-${index}`));
+    let pauses = 0;
+
+    try {
+      await expect(saveImportBatch([{ sourceLabel: 'big.xlsx', txns }], {
+        pause: async () => {
+          pauses += 1;
+          if (pauses === 2) useDatabase(replacement.db);
+        },
+      })).rejects.toThrow(DatabaseReplacedError);
+
+      expect(replacement.db.select().from(imports).all()).toHaveLength(1);
+      expect(replacement.db.select().from(transactions).all()).toHaveLength(2);
+    } finally {
+      replacement.raw.close();
+    }
+  });
+
+  it('runs one import at a time and marks it as a bulk write', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const first = saveImportBatch([{ sourceLabel: 'first.xlsx', txns: [transaction('one-1')] }], { pause: () => held });
+
+    expect(isBulkWriteActive()).toBe(true);
+    await expect(saveImportBatch([{ sourceLabel: 'second.xlsx', txns: [transaction('two-1')] }])).rejects.toThrow('still running');
+    release();
+    expect(await first).toBe(1);
+    expect(isBulkWriteActive()).toBe(false);
   });
 
   it('prevents changing the person on a split loan transaction', async () => {

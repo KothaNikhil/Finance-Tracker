@@ -93,6 +93,52 @@ export function assertWritable(): void {
   if (readOnly) throw new ReadOnlyError();
 }
 
+/**
+ * The unguarded handle behind a `getDb()` handle. Only for undoing this device's own write that view
+ * only interrupted part way: the undo puts back data Drive already has, so it must not be blocked.
+ */
+export function withoutViewOnlyGuard(db: FinanceDatabase): FinanceDatabase {
+  return rawHandles.get(db) ?? db;
+}
+
+// ---------------------------------------------------------------------------
+// Bulk write
+//
+// A long write that runs in steps (a large import) leaves the database half changed between steps.
+// While one runs, the apps must not upload or export the file, and a second one must not start.
+// ---------------------------------------------------------------------------
+
+let bulkWriteActive = false;
+const bulkWriteListeners = new Set<() => void>();
+
+export function isBulkWriteActive(): boolean {
+  return bulkWriteActive;
+}
+
+/** Subscribe to bulk-write changes (fits `useSyncExternalStore`). */
+export function subscribeBulkWrite(listener: () => void): () => void {
+  bulkWriteListeners.add(listener);
+  return () => bulkWriteListeners.delete(listener);
+}
+
+function setBulkWriteActive(next: boolean): void {
+  bulkWriteActive = next;
+  bulkWriteListeners.forEach((listener) => listener());
+}
+
+/** Run `work` as the only bulk write. Throws when another one is still running. */
+export async function runBulkWrite<T>(work: () => Promise<T>): Promise<T> {
+  if (bulkWriteActive) throw new Error('A large save is still running. Wait for it to finish.');
+  setBulkWriteActive(true);
+  try {
+    return await work();
+  } finally {
+    setBulkWriteActive(false);
+  }
+}
+
+const rawHandles = new WeakMap<object, FinanceDatabase>();
+
 function guarded(db: FinanceDatabase): FinanceDatabase {
   let handle = guardedHandles.get(db);
   if (!handle) {
@@ -110,6 +156,7 @@ function guarded(db: FinanceDatabase): FinanceDatabase {
       },
     });
     guardedHandles.set(db, handle);
+    rawHandles.set(handle, db);
   }
   return handle;
 }
