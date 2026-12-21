@@ -909,6 +909,7 @@ function SignInScreen({
               <span className="t-small muted">Only the files it created in your Drive. Not your other files, email or contacts.</span>
             </div>
             <span className="t-caption muted">Needs an internet connection. Your data is never sent anywhere except your own Google Drive.</span>
+            <a className="t-caption" href="/privacy.html">Privacy policy</a>
           </div>
         )}
 
