@@ -192,6 +192,46 @@ function categorizeTxn(t: NormalizedTxn, index: CategoryIndex, learned: LearnedR
 }
 
 /**
+ * The stored row for one imported transaction, auto-categorized. Transfers (to your own accounts, or
+ * money sent to a person) are always surfaced for review: they're the "money lent?" bucket the user
+ * decides on. Applies to every source, incl. Paytm.
+ */
+function importedRow(
+  txn: NormalizedTxn,
+  importId: number | null,
+  index: CategoryIndex,
+  learned: LearnedRule[],
+  createdAt: string,
+): NewTransactionRow {
+  const guess = categorizeTxn(txn, index, learned);
+  return {
+    isoDate: txn.isoDate,
+    time: txn.time,
+    paise: txn.paise,
+    direction: txn.direction,
+    kind: txn.kind,
+    categoryId: guess.categoryId,
+    subcategoryId: guess.subcategoryId,
+    counterpartyName: txn.counterpartyName,
+    counterpartyVpa: txn.counterpartyVpa,
+    accountName: txn.accountName,
+    rawDetails: txn.rawDetails,
+    rawTag: txn.rawTag,
+    remarks: txn.remarks,
+    isRefund: txn.kind === 'refund',
+    transferRole: txn.transferRole ?? null,
+    source: txn.source,
+    sourceRef: txn.sourceRef,
+    orderId: txn.orderId,
+    dedupeKey: txn.dedupeKey,
+    importId,
+    autoCategorized: guess.categoryId != null,
+    needsReview: guess.needsReview || txn.kind === 'self' || txn.kind === 'sent',
+    createdAt,
+  };
+}
+
+/**
  * Save new transactions, auto-categorizing each one first. Relies on the unique dedupe key as
  * a final safety net against double-inserts. When `sourceLabel` is given, the batch is recorded as
  * an `imports` row and every inserted transaction is stamped with its `import_id`, so the whole
@@ -251,40 +291,7 @@ export function saveTransactions(
       importId = ins[0].id;
     }
 
-    const rows: NewTransactionRow[] = fresh.map((t) => {
-      const guess = categorizeTxn(t, index, learned);
-
-      // Transfers (to your own accounts, or money sent to a person) are always surfaced for review —
-      // they're the "money lent?" bucket the user decides on. Applies to every source, incl. Paytm.
-      const needsReview = guess.needsReview || t.kind === 'self' || t.kind === 'sent';
-
-      return {
-        isoDate: t.isoDate,
-        time: t.time,
-        paise: t.paise,
-        direction: t.direction,
-        kind: t.kind,
-        categoryId: guess.categoryId,
-        subcategoryId: guess.subcategoryId,
-        counterpartyName: t.counterpartyName,
-        counterpartyVpa: t.counterpartyVpa,
-        accountName: t.accountName,
-        rawDetails: t.rawDetails,
-        rawTag: t.rawTag,
-        remarks: t.remarks,
-        isRefund: t.kind === 'refund',
-        transferRole: t.transferRole ?? null,
-        source: t.source,
-        sourceRef: t.sourceRef,
-        orderId: t.orderId,
-        dedupeKey: t.dedupeKey,
-        importId,
-        autoCategorized: guess.categoryId != null,
-        needsReview,
-        createdAt: now,
-      };
-    });
-
+    const rows = fresh.map((t) => importedRow(t, importId, index, learned, now));
     insertTransactionRows(tx, rows);
     return rows.length;
   });
@@ -313,11 +320,33 @@ export interface ImportFileBatch {
   cardMeta?: CardStatementMeta | null;
 }
 
+/** Rows categorized and inserted per step of {@link saveImportBatch}; small enough to keep a step short. */
+export const IMPORT_STEP_ROWS = 250;
+
+export interface ImportBatchProgress {
+  saved: number;
+  total: number;
+}
+
+export interface ImportBatchOptions {
+  onProgress?: (progress: ImportBatchProgress) => void;
+  /** Awaited before each step. The website passes one that lets the browser paint and handle input. */
+  pause?: () => Promise<void>;
+}
+
 /**
  * Save several statement files as one reversible import batch while retaining a separate statement
  * record for each file. Separate records preserve credit-card metadata used for bill linking.
+ *
+ * Rows are categorized and inserted in steps of {@link IMPORT_STEP_ROWS}, each in its own
+ * transaction, with `pause` in between so a large import doesn't freeze the page. Other code only
+ * hears about the change once, at the end (`touchDataUpdatedAt`). If a step fails, the rows this
+ * batch already inserted are removed again.
  */
-export function saveImportBatch(files: ImportFileBatch[]): number {
+export async function saveImportBatch(
+  files: ImportFileBatch[],
+  { onProgress, pause = () => Promise.resolve() }: ImportBatchOptions = {},
+): Promise<number> {
   const db = getDb();
   const existing = getExistingDedupeKeys();
   const seen = new Set<string>();
@@ -337,59 +366,59 @@ export function saveImportBatch(files: ImportFileBatch[]): number {
   const learned = getLearnedRules();
   const now = new Date().toISOString();
   const batchKey = `web-${now}-${Math.random().toString(36).slice(2, 10)}`;
-  const added = db.transaction((tx) => {
-    let insertedCount = 0;
-    for (const file of freshFiles) {
-      const importId = tx
-        .insert(imports)
-        .values({
-          sourceLabel: file.sourceLabel.trim(),
-          batchKey,
-          importedAt: now,
-          addedCount: file.txns.length,
-          updatedCount: 0,
-          cardLast4: file.cardMeta?.cardLast4 ?? null,
-          statementMonth: file.cardMeta?.statementMonth ?? null,
-          totalDuePaise: file.cardMeta?.totalDuePaise ?? null,
-        })
-        .returning({ id: imports.id })
-        .all()[0].id;
+  const importIds = db.transaction((tx) => freshFiles.map((file) => tx
+    .insert(imports)
+    .values({
+      sourceLabel: file.sourceLabel.trim(),
+      batchKey,
+      importedAt: now,
+      addedCount: file.txns.length,
+      updatedCount: 0,
+      cardLast4: file.cardMeta?.cardLast4 ?? null,
+      statementMonth: file.cardMeta?.statementMonth ?? null,
+      totalDuePaise: file.cardMeta?.totalDuePaise ?? null,
+    })
+    .returning({ id: imports.id })
+    .all()[0].id));
 
-      const rows: NewTransactionRow[] = file.txns.map((txn) => {
-        const guess = categorizeTxn(txn, index, learned);
-        return {
-          isoDate: txn.isoDate,
-          time: txn.time,
-          paise: txn.paise,
-          direction: txn.direction,
-          kind: txn.kind,
-          categoryId: guess.categoryId,
-          subcategoryId: guess.subcategoryId,
-          counterpartyName: txn.counterpartyName,
-          counterpartyVpa: txn.counterpartyVpa,
-          accountName: txn.accountName,
-          rawDetails: txn.rawDetails,
-          rawTag: txn.rawTag,
-          remarks: txn.remarks,
-          isRefund: txn.kind === 'refund',
-          transferRole: txn.transferRole ?? null,
-          source: txn.source,
-          sourceRef: txn.sourceRef,
-          orderId: txn.orderId,
-          dedupeKey: txn.dedupeKey,
-          importId,
-          autoCategorized: guess.categoryId != null,
-          needsReview: guess.needsReview || txn.kind === 'self' || txn.kind === 'sent',
-          createdAt: now,
-        };
-      });
-      insertTransactionRows(tx, rows);
-      insertedCount += rows.length;
+  const steps = freshFiles.flatMap((file, fileIndex) => {
+    const chunks: { importId: number; txns: NormalizedTxn[] }[] = [];
+    for (let start = 0; start < file.txns.length; start += IMPORT_STEP_ROWS) {
+      chunks.push({ importId: importIds[fileIndex], txns: file.txns.slice(start, start + IMPORT_STEP_ROWS) });
     }
-    return insertedCount;
+    return chunks;
   });
+  const total = freshFiles.reduce((sum, file) => sum + file.txns.length, 0);
+  let saved = 0;
+  try {
+    for (const step of steps) {
+      await pause();
+      const rows = step.txns.map((txn) => importedRow(txn, step.importId, index, learned, now));
+      db.transaction((tx) => insertTransactionRows(tx, rows));
+      saved += rows.length;
+      onProgress?.({ saved, total });
+    }
+  } catch (error) {
+    try {
+      deleteImportBatchRows(importIds);
+    } catch (cleanupError) {
+      throw new Error(
+        `${error instanceof Error ? error.message : String(error)} Part of the import was saved; revert the last import to remove it.`,
+        { cause: cleanupError },
+      );
+    }
+    throw error;
+  }
   touchDataUpdatedAt();
-  return added;
+  return saved;
+}
+
+/** Remove a just-inserted batch whose save failed part way. Nothing else can reference its rows yet. */
+function deleteImportBatchRows(importIds: number[]): void {
+  getDb().transaction((tx) => {
+    tx.delete(transactions).where(inArray(transactions.importId, importIds)).run();
+    tx.delete(imports).where(inArray(imports.id, importIds)).run();
+  });
 }
 
 /**

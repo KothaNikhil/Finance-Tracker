@@ -19,12 +19,13 @@ import {
   revertImport,
   saveImportBatch,
   setTransactionCategory,
+  type ImportBatchProgress,
 } from '@finance-tracker/core/db/repository';
 import { cardStatementsQuery } from '@finance-tracker/core/db/queries/cards';
 import { imports, transactions } from '@finance-tracker/core/db/schema';
 import { getDb } from '@finance-tracker/core/db/runtime';
 import { ilog, resetImportLog } from '@finance-tracker/core/import/import-log';
-import { useDatabaseRevision } from './feature-utils';
+import { useDatabaseRevision, yieldToBrowser } from './feature-utils';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
 import { useModalFocus } from './focus';
 import type { IconName } from './icon-names';
@@ -206,6 +207,7 @@ export function ImportPage() {
   const [dragCount, setDragCount] = useState<number | null>(null);
   const [tab, setTab] = useState<PreviewTab>('new');
   const [busy, setBusy] = useState(false);
+  const [saveProgress, setSaveProgress] = useState<ImportBatchProgress | null>(null);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState<SavedResult | null>(null);
   const [notice, setNotice] = useState<{ title: string; body: string } | null>(null);
@@ -383,7 +385,7 @@ export function ImportPage() {
 
   const addFiles = (selected: FileList | File[]) => {
     const incoming = Array.from(selected);
-    if (!incoming.length) return;
+    if (!incoming.length || busy) return;
     resetImportLog();
     setSaved(null);
     setNotice(null);
@@ -529,7 +531,7 @@ export function ImportPage() {
         txns: item.preview!.newTxns.filter((txn) => isIncluded(txn.dedupeKey)),
         cardMeta: item.cardMeta ?? null,
       }));
-      const added = saveImportBatch(batch);
+      const added = await saveImportBatch(batch, { onProgress: setSaveProgress, pause: yieldToBrowser });
       const importId = added > 0 ? getLastImport()?.id ?? null : null;
       const duplicates = ready.flatMap((item) => item.preview?.duplicates ?? []);
       const reconciled = reconcileDuplicatesFromImport(duplicates);
@@ -559,6 +561,7 @@ export function ImportPage() {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setBusy(false);
+      setSaveProgress(null);
     }
   };
 
@@ -706,7 +709,7 @@ export function ImportPage() {
         </>}
 
         {files.length > 0 && <div className="grid grid-main-side imp-grid">
-          <div className="col gap-4" style={{ minWidth: 0 }}>
+          <div className="col gap-4" style={{ minWidth: 0 }} inert={busy}>
             {!isSaved && <div
               className={`drop${dragging ? ' is-over' : ''}`}
               role="button"
@@ -845,6 +848,12 @@ export function ImportPage() {
                 : <button type="button" className="btn btn--primary btn--block" disabled={busy || totalToSave === 0 || readOnly} aria-disabled={readOnly || undefined} onClick={() => void save()}>
                   <Icon name="cloud_upload" />{busy ? 'Saving…' : `Save ${totalToSave} transaction${totalToSave === 1 ? '' : 's'}`}
                 </button>}
+              {saveProgress && <div className="col gap-1">
+                <div className="progress" role="progressbar" aria-label="Saving transactions" aria-valuemin={0} aria-valuemax={saveProgress.total} aria-valuenow={saveProgress.saved}>
+                  <span style={{ width: `${(saveProgress.saved / saveProgress.total) * 100}%` }} />
+                </div>
+                <span className="t-caption muted tabular" role="status">Saved {saveProgress.saved.toLocaleString('en-IN')} of {saveProgress.total.toLocaleString('en-IN')}</span>
+              </div>}
               <span className="t-caption muted">{readOnly && !isSaved ? VIEW_ONLY_HINT : saveNote}</span>
             </div>
           </div>

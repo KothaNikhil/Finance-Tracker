@@ -14,6 +14,11 @@ export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
 }
 
+/** Resolves on a new task, so the browser can paint and handle input between steps of long work. */
+export function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 export function useDatabaseRevision(): number {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
