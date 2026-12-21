@@ -162,7 +162,30 @@ cd web
 npx vite preview                 # serves web\dist at http://localhost:4173
 ```
 
-Netlify deploys with the same command (see `netlify.toml`): `npm run build:web`, publishing `web/dist`.
+### Publish the website (Cloudflare Pages)
+
+Nothing is published when you push to `main`. To publish: GitHub, then Actions, then "Deploy web",
+then "Run workflow" (branch `main`). The workflow (`.github/workflows/deploy-web.yml`) typechecks,
+runs the web unit tests, builds with `npm run build:web`, and uploads `web/dist` to the Cloudflare
+Pages project named in `PAGES_PROJECT_NAME`. The first run creates the project.
+
+One-time setup:
+
+1. Cloudflare: create an API token with only the "Account, Cloudflare Pages, Edit" permission.
+   Copy the Account ID.
+2. GitHub repo, Settings, Secrets and variables, Actions: add `CLOUDFLARE_API_TOKEN` and
+   `CLOUDFLARE_ACCOUNT_ID`. The workflow runs in a `production` environment. In Settings,
+   Environments, you can add required reviewers there if you want an extra approval step.
+3. Run the workflow once. The site is at `https://<PAGES_PROJECT_NAME>.pages.dev`.
+4. Supabase, Authentication, URL Configuration: add that address as a redirect URL.
+5. Google Cloud, Credentials, the web OAuth client: add it to "Authorized JavaScript origins".
+6. Google OAuth consent screen: if it says "Testing", only listed test users can sign in. Publish
+   the app for other users.
+
+Roll back: Cloudflare dashboard, the Pages project, Deployments, pick an older one, "Rollback".
+
+`web/public/_headers` sets long caching for `/assets/*` and basic security headers. Cloudflare Pages
+serves `index.html` for unknown paths, so no redirect file is needed.
 
 The optional `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_GOOGLE_CLIENT_ID` environment variables override the built-in defaults at build time.
 

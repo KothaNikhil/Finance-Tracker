@@ -20,7 +20,7 @@ large imports and big screens, and still usable at tablet and phone widths.
 | Offline website | Not supported. The website needs internet. |
 | Frontend | A **separate React website** (not the Expo web build), sharing the pure-TS logic with the phone app. |
 | Repo layout | Monorepo: `packages/core` shared, `mobile/` stays where it is, new `web/`. |
-| Hosting | Run locally until approved, then deploy to Cloudflare Pages or Netlify (free). |
+| Hosting | Run locally until approved, then Cloudflare Pages (free), published by a manual GitHub Action. |
 | Cost | Everything stays free. No paid services or tools. |
 
 Out of scope for now: a cloud database (Supabase-as-DB), real-time sync, offline web, email-OTP on web,
@@ -258,7 +258,9 @@ In order of value:
     output: the dev server adds React development checks that make it several times slower.
   - Open: with 25,000+ rows on a slow CPU, opening Activity takes about 3 s and each edit can freeze
     the page for up to 0.8 s, because every change re-reads and re-sorts all transactions.
-- Deploy to Cloudflare Pages or Netlify. Add the production origin to Google + Supabase.
+- Deploy to Cloudflare Pages with the manual "Deploy web" GitHub Action (see `docs/BUILD.md`).
+  Pushing to `main` publishes nothing. Add the production origin to Google + Supabase.
+  - Done in code: `deploy-web.yml`, `web/public/_headers`. Open: first deploy and console setup.
 - **Exit:** the hosted site works end to end with your real account.
 
 ---

@@ -20,8 +20,8 @@ secret to the frontend.
 Before sign-in can complete, enable Google as a Supabase OAuth provider, add
 `http://localhost:5173` as a Supabase redirect URL and Google authorized JavaScript origin, and
 enable the Google Drive API on the same Google Cloud project used by the phone app. The web app
-requests only the `drive.file` scope. Add the eventual production origin to both consoles before
-deployment.
+requests only the `drive.file` scope. Add the production origin to both consoles before
+deployment. Publishing steps are in `docs/BUILD.md` ("Publish the website").
 
 The SQLite database and financial rows are held only in the current page's memory. Sign-out closes
 and clears that database; only the Supabase authentication session is persisted by the auth SDK.
