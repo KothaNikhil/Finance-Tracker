@@ -83,3 +83,6 @@ about 29 KB instead of the 1.1 MB full font. `src/icon-names.test.ts` rejects ha
   you click Export.
 - `saveImportBatch` saves in steps of `IMPORT_STEP_ROWS` and takes `{ onProgress, pause }`; the Import
   page passes `yieldToBrowser` (`src/feature-utils.ts`) so the page keeps painting.
+- Any write that pauses between steps must run inside `runBulkWrite` (`@finance-tracker/core/db/runtime`).
+  While one runs, `App` does not upload the file (it saves when the write ends), closing the tab warns,
+  sign-out waits, and a second bulk write is refused.
