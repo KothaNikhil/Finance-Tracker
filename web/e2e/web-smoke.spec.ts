@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { createDatabaseWithTransactions, mockDrive, seedFakeSession } from './fixtures';
+import { createDatabaseWithTransactions, expect, mockDrive, seedFakeSession, test } from './fixtures';
 
 test('shows the sign-in entry point to signed-out visitors', async ({ page }) => {
   await page.goto('/');

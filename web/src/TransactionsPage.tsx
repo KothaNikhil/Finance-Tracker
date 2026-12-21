@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -43,9 +42,10 @@ import { categories, imports, loanAllocations, paymentModes, people, subcategori
 import { defaultLoanFlow, isTransferRole, LOAN_FLOWS, loanFlowError, loanFlowLabel, loanFlowOf, loanPartForFlow, loanPartOf, ROLE_META, type LoanFlow, type LoanKind, type LoanPart } from '@finance-tracker/core/lending/roles';
 import { monthKeyOf, type TxnFilter } from '@finance-tracker/core/analytics/filter';
 import { getDb } from '@finance-tracker/core/db/runtime';
-import { inr, useDatabaseRevision } from './feature-utils';
+import { inr, PHONE_MEDIA, useDatabaseRevision, useMediaQuery } from './feature-utils';
 import { downloadExport } from './export-workbook';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
+import { useModalFocus } from './focus';
 import { DetailPanel, Icon, MONTHS_LONG, MONTHS_SHORT, TopActions, formatInr, longDate, shortDate } from './shell';
 import './TransactionsPage.css';
 
@@ -129,14 +129,6 @@ function rupeesToPaise(value: string | null): number | null {
 }
 function listParam(value: string | null): string[] {
   return value ? value.split(',').filter(Boolean) : [];
-}
-function useMediaQuery(query: string): boolean {
-  const subscribe = useCallback((notify: () => void) => {
-    const list = window.matchMedia(query);
-    list.addEventListener('change', notify);
-    return () => list.removeEventListener('change', notify);
-  }, [query]);
-  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
 }
 function isTyping(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null;
@@ -284,7 +276,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   const revision = useDatabaseRevision();
   const [params, setParams] = useSearchParams();
   const db = getDb();
-  const isPhone = useMediaQuery('(max-width: 719px)');
+  const isPhone = useMediaQuery(PHONE_MEDIA);
   const readOnly = useReadOnly();
 
   const rows = useMemo(() => getAllTransactions().sort((a, b) => b.isoDate.localeCompare(a.isoDate) || (b.time ?? '').localeCompare(a.time ?? '') || b.id - a.id), [revision]);
@@ -551,24 +543,25 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   };
   const renderPhoneItem = (item: ListItem, index: number) => {
     if (item.type === 'group') {
-      return <div className="mlist__group" key={item.key} data-index={index} ref={virtualizer.measureElement}><span className="t-overline muted">{item.label.toUpperCase()}</span><span className="t-caption muted tabular">Spent {formatInr(item.spent)}</span></div>;
+      return <div className="mlist__group" role="listitem" key={item.key} data-index={index} ref={virtualizer.measureElement}><span className="t-overline muted">{item.label.toUpperCase()}</span><span className="t-caption muted tabular">Spent {formatInr(item.spent)}</span></div>;
     }
     const txn = item.txn;
     const on = selectedIds.has(txn.id);
     const payee = payeeOf(txn);
     return (
-      <div
-        key={item.key} data-index={index} ref={virtualizer.measureElement} data-id={txn.id}
-        className={`mrow${on ? ' is-checked' : ''}`} role="button" tabIndex={0} aria-label={`${payee}, ${formatInr(signedPaise(txn), { sign: true })}`}
-        onClick={() => (selectionMode ? toggleSelected(txn.id) : selectTxn(txn.id))}
-        onContextMenu={(event) => { event.preventDefault(); toggleSelected(txn.id); }}
-        onKeyDown={(event) => { if (event.target === event.currentTarget && event.key === 'Enter') { event.preventDefault(); selectTxn(txn.id); } }}
-      >
-        {selectionMode && <Check on={on} label={`Select ${payee}`} onToggle={() => toggleSelected(txn.id)} />}
-        <span className="mrow__glyph">{txn.needsReview ? '❔' : emojiOf(txn)}</span>
-        <div className="mrow__left"><span className="t-label">{payee}</span><span className="t-caption muted">{txn.needsReview ? 'Needs a category' : categoryText(txn)} · {shortDate(txn.isoDate)}</span></div>
-        <div className="mrow__right"><span className={`t-label tabular ${amountClass(txn)}`}>{formatInr(signedPaise(txn), { sign: true })}</span>
-          {txn.needsReview ? <span className="badge badge--review">Review</span> : <span className="t-caption muted">{hhmm(txn.time)}</span>}</div>
+      <div role="listitem" key={item.key} data-index={index} ref={virtualizer.measureElement} data-id={txn.id}>
+        <div
+          className={`mrow${on ? ' is-checked' : ''}`} role="button" tabIndex={0}
+          onClick={() => (selectionMode ? toggleSelected(txn.id) : selectTxn(txn.id))}
+          onContextMenu={(event) => { event.preventDefault(); toggleSelected(txn.id); }}
+          onKeyDown={(event) => { if (event.target === event.currentTarget && event.key === 'Enter') { event.preventDefault(); selectTxn(txn.id); } }}
+        >
+          {selectionMode && <Check on={on} label={`Select ${payee}`} onToggle={() => toggleSelected(txn.id)} />}
+          <span className="mrow__glyph" aria-hidden="true">{txn.needsReview ? '❔' : emojiOf(txn)}</span>
+          <div className="mrow__left"><span className="t-label">{payee}</span><span className="t-caption muted">{txn.needsReview ? 'Needs a category' : categoryText(txn)} · {shortDate(txn.isoDate)}</span></div>
+          <div className="mrow__right"><span className={`t-label tabular ${amountClass(txn)}`}>{formatInr(signedPaise(txn), { sign: true })}</span>
+            {txn.needsReview ? <span className="badge badge--review">Review</span> : <span className="t-caption muted">{hhmm(txn.time)}</span>}</div>
+        </div>
       </div>
     );
   };
@@ -1331,7 +1324,7 @@ function TransactionDetail({
                 onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.nativeEvent.stopImmediatePropagation(); setEditingNote(false); } }}
                 onBlur={(event) => { const value = event.currentTarget.value; if (value !== (txn.note ?? '')) run(() => setTransactionNote(txn.id, value)); setEditingNote(false); }} />
             ) : txn.note?.trim() ? (
-              <button type="button" className="note-box" aria-label="Edit note" {...ro} onClick={() => setEditingNote(true)}>{txn.note}</button>
+              <button type="button" className="note-box" {...ro} onClick={() => setEditingNote(true)}><span className="sr-only">Edit note: </span>{txn.note}</button>
             ) : (
               <button type="button" className="note-box note-box--empty" {...ro} onClick={() => setEditingNote(true)}><Icon name="edit" className="ms-16" /><span className="t-small">Add a note…</span></button>
             )}
@@ -1539,6 +1532,7 @@ function ExportDialog({ years, rows, filtered, defaultYear, buildFilter, multiCa
   const [nameEdited, setNameEdited] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDismiss(true, dialogRef, onClose);
+  useModalFocus(dialogRef);
   const inYear = (txn: TransactionRow) => year === 'all' || txn.isoDate.startsWith(`${year}-`);
   const filteredCount = filtered.filter(inYear).length;
   const allCount = rows.filter(inYear).length;

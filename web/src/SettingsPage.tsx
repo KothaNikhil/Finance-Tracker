@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { asc, eq, sql } from 'drizzle-orm';
 import {
@@ -30,6 +30,7 @@ import type { SaveStatus } from './App';
 import { moveItem, useDatabaseRevision } from './feature-utils';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
 import { exportDatabase } from './database';
+import { useModalFocus } from './focus';
 import { friendlyDateTime, Icon, initials, longDate } from './shell';
 import { applyTheme, getStoredTheme, type ThemePreference } from './theme';
 import './SettingsPage.css';
@@ -168,16 +169,11 @@ function InfoRow({ children }: { children: ReactNode }) {
 }
 
 function Modal({ labelledBy, onClose, children, role = 'dialog' }: { labelledBy: string; onClose: () => void; children: ReactNode; role?: 'dialog' | 'alertdialog' }) {
-  useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, onClose);
   return (
     <div className="w-modal" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="w-dialog" role={role} aria-modal="true" aria-labelledby={labelledBy}>{children}</div>
+      <div className="w-dialog" role={role} aria-modal="true" aria-labelledby={labelledBy} ref={dialogRef}>{children}</div>
     </div>
   );
 }
