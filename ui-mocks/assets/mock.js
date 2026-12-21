@@ -1,6 +1,7 @@
 /*
  * Finance Tracker UI mocks — shared page behaviour.
- *  - Adds the toolbar (back to index + Light / Dark / System theme toggle).
+ *  - Adds the toolbar (back to index + Light / Dark / System theme toggle). ?theme=light|dark|system
+ *    overrides the saved choice, as in web/assets/web.js.
  *  - Fills every <nav class="tabbar" data-active="home|activity|import|lending|settings" data-badge="N">
  *    with the app's five tabs (mobile/src/components/app-tabs.tsx).
  *  - Fills every <div class="status-bar"></div> with a static Android-style status bar.
@@ -11,6 +12,8 @@
   var root = document.documentElement;
 
   function readPref() {
+    var fromUrl = new URLSearchParams(location.search).get('theme');
+    if (fromUrl === 'light' || fromUrl === 'dark' || fromUrl === 'system') return fromUrl;
     try { return localStorage.getItem(KEY) || 'system'; } catch (e) { return 'system'; }
   }
   function applyPref(pref) {

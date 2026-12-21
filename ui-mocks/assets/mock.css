@@ -4,6 +4,8 @@
  * Mirrors mobile/src/constants/theme.ts (Colors, Spacing, Radius), mobile/src/components/themed-text.tsx
  * (type scale, max weight 500) and the shared primitives in mobile/src/components/*.tsx.
  * If a token changes in the app, change it here too — these mocks are the design baseline.
+ * Exception while look-and-feel option A awaits approval: --background, --r-lg, --hero / --on-hero(-muted),
+ * --cat-1…8 and the borderless .card are ahead of theme.ts on purpose (see look-and-feel-concepts.html).
  *
  * Theme: <html data-theme="light|dark">. assets/mock.js sets it and adds a toggle.
  */
@@ -13,7 +15,7 @@
 :root[data-theme='light'] {
   --text: #142321;
   --text-secondary: #64726e;
-  --background: #f5f7f6;
+  --background: #eff3f1;
   --background-element: #ffffff;
   --background-selected: #e7efec;
   --border: #dde5e2;
@@ -32,6 +34,18 @@
   --shadow: #0b1714;
   --skeleton: #dce6e2;
   --focus: #0f766e;
+  --hero: #0f766e;
+  --on-hero: #ffffff;
+  --on-hero-muted: rgba(255, 255, 255, 0.74);
+  /* Category palette: a category's colour is cat-(id mod 8 + 1), so it survives renames and reorders. */
+  --cat-1: #0f766e;
+  --cat-2: #c7801a;
+  --cat-3: #5b6cd6;
+  --cat-4: #cc5c78;
+  --cat-5: #5e9a45;
+  --cat-6: #2d8fb8;
+  --cat-7: #9a64c4;
+  --cat-8: #a9794e;
 
   /* page chrome around the phone frames (not part of the app) */
   --page-bg: #e9eeec;
@@ -61,6 +75,17 @@
     --shadow: #000000;
     --skeleton: #24322e;
     --focus: #70d4ca;
+    --hero: #115e57;
+    --on-hero: #f2f6f4;
+    --on-hero-muted: rgba(242, 246, 244, 0.72);
+    --cat-1: #4fc3b6;
+    --cat-2: #e9a949;
+    --cat-3: #8592f0;
+    --cat-4: #ec8299;
+    --cat-5: #8fc46e;
+    --cat-6: #63bce5;
+    --cat-7: #c39bea;
+    --cat-8: #d3a57c;
     --page-bg: #050908;
     --page-text: #f2f6f4;
     color-scheme: dark;
@@ -88,6 +113,17 @@
   --shadow: #000000;
   --skeleton: #24322e;
   --focus: #70d4ca;
+  --hero: #115e57;
+  --on-hero: #f2f6f4;
+  --on-hero-muted: rgba(242, 246, 244, 0.72);
+  --cat-1: #4fc3b6;
+  --cat-2: #e9a949;
+  --cat-3: #8592f0;
+  --cat-4: #ec8299;
+  --cat-5: #8fc46e;
+  --cat-6: #63bce5;
+  --cat-7: #c39bea;
+  --cat-8: #d3a57c;
   --page-bg: #050908;
   --page-text: #f2f6f4;
   color-scheme: dark;
@@ -107,7 +143,7 @@
   --r-xs: 6px;
   --r-sm: 8px;
   --r-md: 10px;
-  --r-lg: 14px;
+  --r-lg: 18px;
   --r-xl: 20px;
   --r-pill: 999px;
   /* Fonts (mobile/src/global.css) */
@@ -266,8 +302,9 @@ body {
 .screen-header__row { min-height: 34px; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 
 /* ---------- Card ---------- */
+/* Tonal, not outlined: white on the tinted background. Only status cards (accent/review/danger) keep a border. */
 .card {
-  border: var(--hairline) solid var(--border); border-radius: var(--r-lg);
+  border: var(--hairline) solid transparent; border-radius: var(--r-lg);
   background: var(--background-element); padding: var(--sp-3);
 }
 .card--sm { padding: var(--sp-2); }
@@ -275,7 +312,22 @@ body {
 .card--accent { background: var(--accent-muted); border-color: var(--accent); }
 .card--review { background: var(--review-muted); border-color: var(--review); }
 .card--danger { background: var(--spend-muted); border-color: var(--spend); }
-.card--subtle { background: var(--background-selected); border-color: var(--border); }
+.card--subtle { background: var(--background-selected); }
+/* The one figure a screen leads with. Semantic colours (spend/income) don't sit on it — keep those outside. */
+.card--hero { background: var(--hero); color: var(--on-hero); }
+.card--hero .muted, .card--hero .info-text { color: var(--on-hero-muted); }
+.card--hero .info-btn { color: var(--on-hero-muted); }
+
+/* Paise drawn smaller so the rupee figure reads first. */
+.paise { font-size: 0.6em; opacity: 0.72; margin-left: 1px; }
+
+/* Category colour: set data-cat-color="1".."8" on a row; "0" is Uncategorized / Everything else. */
+[data-cat-color="0"] { --cc: var(--border-strong); }
+[data-cat-color="1"] { --cc: var(--cat-1); } [data-cat-color="2"] { --cc: var(--cat-2); }
+[data-cat-color="3"] { --cc: var(--cat-3); } [data-cat-color="4"] { --cc: var(--cat-4); }
+[data-cat-color="5"] { --cc: var(--cat-5); } [data-cat-color="6"] { --cc: var(--cat-6); }
+[data-cat-color="7"] { --cc: var(--cat-7); } [data-cat-color="8"] { --cc: var(--cat-8); }
+[data-cat-color] .cb__fill, [data-cat-color] .brk__fill { background: var(--cc); }
 
 /* ---------- Button ---------- */
 .btn {
@@ -349,9 +401,13 @@ body {
 .stat-strip { display: flex; align-items: stretch; }
 .stat-strip > .stat-divider { width: var(--hairline); background: var(--border); margin: 0 var(--sp-2); }
 .stat-col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 var(--sp-1); }
+/* Same strip, laid out as separate tiles under a .card--hero. */
+.stat-strip--tiles { gap: var(--sp-2); }
+.stat-strip--tiles > .stat-divider { display: none; }
+.stat-strip--tiles > .stat-col { background: var(--background-element); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); }
 .stat-tile {
   flex: 1; position: relative; min-height: 44px; padding: var(--sp-1) var(--sp-2);
-  border: var(--hairline) solid var(--border); border-radius: var(--r-md); background: var(--background-element);
+  border: var(--hairline) solid transparent; border-radius: var(--r-md); background: var(--background-element);
   display: flex; flex-direction: column; justify-content: center;
 }
 .stat-tile .chev { position: absolute; top: 4px; right: 4px; font-size: 14px; color: var(--text-secondary); }

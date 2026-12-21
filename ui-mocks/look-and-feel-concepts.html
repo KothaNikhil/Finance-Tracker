@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Look and feel concepts</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Fraunces:opsz,wght@9..144,300..500&family=Plus+Jakarta+Sans:wght@400;500&display=swap" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0" />
+<style>
+  /* Page chrome (neutral, not part of any concept) */
+  :root { --page:#EEF1F0; --page-card:#FFFFFF; --page-text:#14201E; --page-muted:#5E6B68; --page-border:#DCE3E0; --bezel:#1B2321; }
+  html[data-mode="dark"] { --page:#090D0C; --page-card:#121918; --page-text:#E9F0EE; --page-muted:#93A29E; --page-border:#222D2A; --bezel:#2A3532; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--page); color:var(--page-text); font:14px/1.5 Inter, system-ui, sans-serif; }
+  .ms { font-family:'Material Symbols Outlined'; font-weight:normal; font-style:normal; font-size:20px; line-height:1; display:inline-block;
+        white-space:nowrap; letter-spacing:normal; text-transform:none; direction:ltr; font-feature-settings:'liga';
+        -webkit-font-smoothing:antialiased; font-variation-settings:'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+  .ms.xs { font-size:14px; } .ms.sm { font-size:16px; }
+  .wrap { max-width:1360px; margin:0 auto; padding:32px 24px 72px; }
+  .top { display:flex; justify-content:space-between; gap:24px; align-items:flex-start; flex-wrap:wrap; }
+  h1 { font-size:24px; font-weight:500; margin:0 0 6px; }
+  .lead { color:var(--page-muted); max-width:760px; margin:0; }
+  .toggle { display:inline-flex; border:1px solid var(--page-border); border-radius:999px; padding:3px; background:var(--page-card); }
+  .toggle button { border:0; background:transparent; color:var(--page-muted); font:inherit; font-size:13px; padding:6px 14px; border-radius:999px; cursor:pointer; }
+  .toggle button.is-on { background:var(--page-text); color:var(--page); }
+  .jump { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+  .jump a { font-size:13px; color:var(--page-text); text-decoration:none; border:1px solid var(--page-border); background:var(--page-card); border-radius:999px; padding:4px 12px; }
+  section.block { margin-top:48px; }
+  .block__head { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:4px; }
+  .letter { width:28px; height:28px; border-radius:8px; background:var(--page-text); color:var(--page); display:inline-flex; align-items:center; justify-content:center; font-size:14px; font-weight:500; }
+  h2 { font-size:20px; font-weight:500; margin:0; }
+  .tag { font-size:12px; color:var(--page-muted); border:1px solid var(--page-border); border-radius:999px; padding:2px 10px; }
+  .tagline { color:var(--page-muted); margin:0 0 16px; max-width:820px; }
+  .stage { display:flex; gap:28px; align-items:flex-start; flex-wrap:wrap; }
+  .notes { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:24px; margin-top:20px; }
+  .notes h3, .ideas h3 { font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--page-muted); font-weight:500; margin:0 0 6px; }
+  .notes ul { margin:0; padding-left:18px; } .notes li { margin:3px 0; }
+  .swatches { display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:16px; }
+  .sw { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--page-muted); }
+  .sw i { width:18px; height:18px; border-radius:5px; border:1px solid var(--page-border); display:inline-block; }
+  .font-sample { font-size:13px; color:var(--page-muted); display:flex; align-items:baseline; gap:8px; margin-left:8px; }
+  .font-sample b { font-family:var(--font-num); font-weight:var(--num-weight); font-size:22px; color:var(--page-text); }
+  .today { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start; }
+  .today img { width:300px; border-radius:24px; border:1px solid var(--page-border); display:block; }
+  html[data-mode="dark"] .only-light, html:not([data-mode="dark"]) .only-dark { display:none; }
+  .today .notes { flex:1; min-width:300px; margin-top:0; }
+  .ideas { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px; margin-top:12px; }
+  .idea { background:var(--page-card); border:1px solid var(--page-border); border-radius:14px; padding:16px; }
+  .idea__t { display:flex; align-items:center; gap:8px; font-weight:500; margin-bottom:4px; }
+  .idea p { margin:0; color:var(--page-muted); font-size:13px; }
+  .path { margin:8px 0 0; padding-left:20px; max-width:820px; } .path li { margin:6px 0; }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12.5px; }
+
+  /* ---------- Concept tokens ---------- */
+  .dir-a { --bg:#F2F5F4; --surface:#FFFFFF; --surface-2:#EAF0EE; --text:#12201E; --muted:#5F6E6A; --border:#E1E8E5;
+    --accent:#0F766E; --accent-soft:#DCEFEA; --on-accent:#FFFFFF; --spend:#C8463F; --income:#1F7A55; --review:#A86200; --review-soft:#FFF1D6;
+    --hero-bg:#0F766E; --hero-text:#FFFFFF; --hero-muted:rgba(255,255,255,.74); --hero-other:rgba(255,255,255,.25);
+    --nav-bg:#FFFFFF; --nav-text:#5F6E6A; --nav-active-bg:#DCEFEA; --nav-active-text:#0F766E;
+    --side-bg:#FFFFFF; --side-text:#12201E; --side-muted:#5F6E6A; --side-active-bg:#DCEFEA; --side-active-text:#0F766E;
+    --c1:#0F766E; --c2:#D08A1E; --c3:#5B6CD6; --c4:#D0607A; --c5:#6E9F4E; --c6:#7A8794;
+    --font-ui:Inter, system-ui, sans-serif; --font-num:Inter, system-ui, sans-serif; --num-weight:500; --radius:18px; --radius-sm:12px; }
+  html[data-mode="dark"] .dir-a { --bg:#0A100F; --surface:#131B19; --surface-2:#1A2522; --text:#EEF4F2; --muted:#97A6A1; --border:#22302C;
+    --accent:#4FC3B6; --accent-soft:#163A35; --on-accent:#04201C; --spend:#FF7A72; --income:#5CD39C; --review:#F2B84E; --review-soft:#382C14;
+    --hero-bg:#115E57; --nav-bg:#131B19; --nav-text:#97A6A1; --nav-active-bg:#163A35; --nav-active-text:#4FC3B6;
+    --side-bg:#131B19; --side-text:#EEF4F2; --side-muted:#97A6A1; --side-active-bg:#163A35; --side-active-text:#4FC3B6;
+    --c1:#4FC3B6; --c2:#E9A949; --c3:#8592F0; --c4:#EC8299; --c5:#8FC46E; --c6:#9AA7B2; }
+
+  .dir-b { --bg:#F5F1E8; --surface:#FBF8F1; --surface-2:#EAE3D5; --text:#1D1B17; --muted:#6E685D; --border:#E0D8C8;
+    --accent:#1F5C4A; --accent-soft:#E3EBE3; --on-accent:#FBF8F1; --spend:#A8432C; --income:#2E6A4C; --review:#9A6212; --review-soft:#F1E4C9;
+    --hero-bg:transparent; --hero-text:#1D1B17; --hero-muted:#6E685D; --hero-other:#E0D8C8;
+    --nav-bg:#F5F1E8; --nav-text:#8A8478; --nav-active-bg:transparent; --nav-active-text:#1D1B17;
+    --side-bg:#EFEADF; --side-text:#1D1B17; --side-muted:#6E685D; --side-active-bg:transparent; --side-active-text:#1D1B17;
+    --c1:#1F5C4A; --c2:#1F5C4A; --c3:#1F5C4A; --c4:#1F5C4A; --c5:#1F5C4A; --c6:#1F5C4A;
+    --font-ui:Inter, system-ui, sans-serif; --font-num:Fraunces, Georgia, serif; --num-weight:400; --radius:4px; --radius-sm:4px; }
+  html[data-mode="dark"] .dir-b { --bg:#151412; --surface:#1C1B18; --surface-2:#2A2722; --text:#EDE8DD; --muted:#A39C8E; --border:#322F29;
+    --accent:#93C9AC; --accent-soft:#22332B; --on-accent:#10201A; --spend:#E58B72; --income:#93C9AC; --review:#DDAE5E; --review-soft:#362C1A;
+    --hero-text:#EDE8DD; --hero-muted:#A39C8E; --hero-other:#322F29;
+    --nav-bg:#151412; --nav-text:#7F796D; --nav-active-text:#EDE8DD;
+    --side-bg:#1A1916; --side-text:#EDE8DD; --side-muted:#A39C8E; --side-active-text:#EDE8DD;
+    --c1:#93C9AC; --c2:#93C9AC; --c3:#93C9AC; --c4:#93C9AC; --c5:#93C9AC; --c6:#93C9AC; }
+
+  .dir-c { --bg:#F3F3FA; --surface:#FFFFFF; --surface-2:#ECECF7; --text:#15153A; --muted:#63657F; --border:#E4E4F0;
+    --accent:#5046E5; --accent-soft:#E8E7FD; --on-accent:#FFFFFF; --spend:#E5484D; --income:#0E9F8A; --review:#C98408; --review-soft:#FFF2D9;
+    --hero-bg:#1D1A4E; --hero-text:#FFFFFF; --hero-muted:rgba(255,255,255,.7); --hero-other:rgba(255,255,255,.2);
+    --nav-bg:#1D1A4E; --nav-text:rgba(255,255,255,.62); --nav-active-bg:rgba(255,255,255,.14); --nav-active-text:#FFFFFF;
+    --side-bg:#1D1A4E; --side-text:#FFFFFF; --side-muted:rgba(255,255,255,.62); --side-active-bg:#5046E5; --side-active-text:#FFFFFF;
+    --c1:#7C6CF6; --c2:#F4A23A; --c3:#22B8A5; --c4:#F06A8A; --c5:#4BA3F5; --c6:#A6ADC2;
+    --font-ui:'Plus Jakarta Sans', system-ui, sans-serif; --font-num:'Plus Jakarta Sans', system-ui, sans-serif; --num-weight:500; --radius:24px; --radius-sm:14px; }
+  html[data-mode="dark"] .dir-c { --bg:#0B0B19; --surface:#15152B; --surface-2:#1E1E3A; --text:#EEEEFB; --muted:#9D9EC0; --border:#26264A;
+    --accent:#8C84FF; --accent-soft:#29275A; --on-accent:#0B0B19; --spend:#FF6B70; --income:#3DD6BE; --review:#FFBE45; --review-soft:#3A2F14;
+    --hero-bg:#2A2675; --nav-bg:#2A2675; --side-bg:#11112A; --side-active-bg:#8C84FF; --side-active-text:#0B0B19;
+    --c1:#9A8CFF; --c2:#FFB457; --c3:#3DD6BE; --c4:#FF86A3; --c5:#6DB8FF; --c6:#8E95B0; }
+
+  /* ---------- Shared mock parts ---------- */
+  .num { font-family:var(--font-num); font-weight:var(--num-weight); font-variant-numeric:tabular-nums; }
+  .paise { font-size:.55em; opacity:.6; margin-left:1px; }
+  .overline { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  .muted { color:var(--muted); }
+  .t-spend { color:var(--spend); } .t-income { color:var(--income); } .t-accent { color:var(--accent); }
+  .seg { display:flex; background:var(--surface-2); border-radius:var(--radius-sm); padding:3px; }
+  .seg span { padding:5px 12px; font-size:13px; border-radius:calc(var(--radius-sm) - 3px); color:var(--muted); }
+  .seg span.on { background:var(--surface); color:var(--text); }
+  .stepper { display:flex; align-items:center; justify-content:space-between; gap:8px; background:var(--surface); border-radius:var(--radius-sm); padding:6px 8px; font-size:14px; }
+  .card { background:var(--surface); border-radius:var(--radius); padding:14px; }
+  .card__head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px; }
+  .card__title { font-size:15px; font-weight:500; }
+  .card__meta { font-size:12px; color:var(--muted); }
+  .review { display:flex; align-items:center; gap:10px; background:var(--review-soft); border-radius:var(--radius-sm); padding:10px 12px; font-size:13px; }
+  .review > .ms { color:var(--review); }
+  .review__cta { margin-left:auto; color:var(--review); font-weight:500; display:flex; align-items:center; }
+
+  .plot { display:flex; align-items:flex-end; gap:6px; position:relative; }
+  .bar { flex:1; border-radius:6px 6px 2px 2px; background:color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+  .bar.now { background:var(--accent); }
+  .avg { position:absolute; left:0; right:0; border-top:1px dashed var(--muted); opacity:.7; }
+  .avg span { position:absolute; right:0; top:-16px; font-size:10px; color:var(--muted); }
+  .xl { display:flex; gap:6px; margin-top:6px; } .xl span { flex:1; text-align:center; font-size:10px; color:var(--muted); } .xl span.now { color:var(--text); }
+  .pace { display:block; width:100%; height:auto; }
+  .pace polyline { fill:none; stroke-linecap:round; stroke-linejoin:round; }
+  .pace__grid { stroke:var(--border); stroke-width:1; }
+  .pace__prev { stroke:var(--muted); stroke-width:1.5; stroke-dasharray:3 4; }
+  .pace__now { stroke:var(--accent); stroke-width:2.5; }
+  .pace__dot { fill:var(--accent); }
+  .legend { display:flex; gap:14px; font-size:11px; color:var(--muted); margin-top:6px; flex-wrap:wrap; }
+  .legend i { display:inline-block; width:14px; border-top:2.5px solid var(--accent); vertical-align:middle; margin-right:5px; }
+  .legend i.prev { border-top:1.5px dashed var(--muted); }
+
+  .cat { --cc:var(--c1); display:grid; grid-template-columns:32px 1fr auto; gap:3px 10px; align-items:center; padding:6px 0; }
+  .cat__ico { grid-row:span 2; width:32px; height:32px; border-radius:10px; display:flex; align-items:center; justify-content:center;
+              background:color-mix(in srgb, var(--cc) 15%, transparent); color:var(--cc); }
+  .cat__ico .ms { font-size:18px; }
+  .cat__name { font-size:14px; } .cat__name small { color:var(--muted); font-size:12px; margin-left:4px; }
+  .cat__amt { font-size:14px; text-align:right; }
+  .cat__track { grid-column:2 / 4; height:4px; border-radius:4px; background:var(--surface-2); overflow:hidden; }
+  .cat__fill { height:100%; background:var(--cc); border-radius:4px; }
+
+  /* Phone */
+  .phone { width:360px; height:760px; border-radius:46px; background:var(--bezel); padding:10px; flex-shrink:0; }
+  .screen { position:relative; width:100%; height:100%; border-radius:37px; overflow:hidden; background:var(--bg); color:var(--text); font-family:var(--font-ui); display:flex; flex-direction:column; }
+  .sbar { display:flex; justify-content:space-between; align-items:center; padding:12px 26px 4px; font-size:13px; font-weight:500; }
+  .sbar .ms { font-size:16px; margin-left:3px; }
+  .pscroll { flex:1; overflow:hidden; padding:6px 16px 0; display:flex; flex-direction:column; gap:12px; }
+  .phead { display:flex; justify-content:space-between; align-items:flex-end; }
+  .ptitle { font-family:var(--font-num); font-weight:var(--num-weight); font-size:24px; line-height:30px; }
+  .sync { display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--accent); }
+  .sync .ms { font-size:18px; }
+  .period { display:flex; gap:8px; } .period .stepper { flex:1; }
+  .hero { background:var(--hero-bg); color:var(--hero-text); border-radius:var(--radius); padding:18px; display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .hero .overline { color:var(--hero-muted); }
+  .hero__amt { display:block; font-size:36px; line-height:42px; letter-spacing:-.01em; margin:4px 0 6px; }
+  .hero__sub { font-size:12px; color:var(--hero-muted); display:flex; align-items:center; gap:4px; }
+  .stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+  .stat { background:var(--surface); border-radius:var(--radius-sm); padding:10px 12px; display:flex; flex-direction:column; gap:2px; }
+  .stat__k { font-size:11px; color:var(--muted); display:flex; align-items:center; gap:4px; }
+  .stat__v { font-size:16px; }
+  .tabs { display:flex; justify-content:space-around; padding:8px 6px 22px; background:var(--nav-bg); border-top:1px solid var(--border); }
+  .tab { display:flex; flex-direction:column; align-items:center; gap:3px; font-size:11px; color:var(--nav-text); width:64px; }
+  .tab .ic { width:52px; height:30px; border-radius:999px; display:flex; align-items:center; justify-content:center; }
+  .tab.on { color:var(--nav-active-text); } .tab.on .ic { background:var(--nav-active-bg); }
+  .tab.on .ms { font-variation-settings:'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+
+  /* Web */
+  .browser { flex:1 1 640px; max-width:940px; height:700px; border-radius:14px; overflow:hidden; border:1px solid var(--page-border); background:var(--bg); display:flex; flex-direction:column; color:var(--text); font-family:var(--font-ui); }
+  .bchrome { height:36px; flex-shrink:0; display:flex; align-items:center; gap:7px; padding:0 12px; background:var(--page-card); border-bottom:1px solid var(--page-border); }
+  .bchrome i { width:10px; height:10px; border-radius:50%; background:var(--page-border); }
+  .url { margin-left:12px; flex:1; max-width:360px; height:22px; border-radius:6px; background:var(--page); font:11px Inter, sans-serif; color:var(--page-muted); display:flex; align-items:center; gap:4px; padding:0 10px; }
+  .app { flex:1; display:flex; min-height:0; }
+  .side { width:196px; flex-shrink:0; background:var(--side-bg); color:var(--side-text); padding:18px 12px; display:flex; flex-direction:column; gap:2px; border-right:1px solid var(--border); }
+  .brand { display:flex; align-items:center; gap:8px; padding:0 8px 18px; font-size:15px; font-weight:500; }
+  .mark { width:26px; height:26px; border-radius:8px; background:var(--accent); color:var(--on-accent); display:flex; align-items:center; justify-content:center; }
+  .mark .ms { font-size:17px; }
+  .nav { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; font-size:13.5px; color:var(--side-muted); }
+  .nav .ms { font-size:19px; }
+  .nav.on { background:var(--side-active-bg); color:var(--side-active-text); }
+  .side__foot { margin-top:auto; display:flex; align-items:center; gap:6px; font-size:12px; color:var(--side-muted); padding:8px 10px; }
+  .side__foot .ms { font-size:16px; color:var(--accent); }
+  .main { flex:1; min-width:0; padding:20px 24px; display:flex; flex-direction:column; gap:14px; overflow:hidden; }
+  .whead { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; }
+  .wtitle { font-family:var(--font-num); font-weight:var(--num-weight); font-size:24px; line-height:30px; }
+  .wactions { display:flex; gap:8px; align-items:center; }
+  .wactions .stepper { padding:5px 6px; }
+  .btn { display:inline-flex; align-items:center; gap:6px; background:var(--accent); color:var(--on-accent); border-radius:var(--radius-sm); padding:7px 12px; font-size:13px; font-weight:500; }
+  .btn .ms { font-size:18px; }
+  .kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
+  .kpi { background:var(--surface); border-radius:var(--radius-sm); padding:12px 14px; display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .kpi__v { font-size:20px; white-space:nowrap; }
+  .kpi__s { font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:3px; }
+  .kpi--hero { background:var(--hero-bg); color:var(--hero-text); }
+  .kpi--hero .overline, .kpi--hero .kpi__s { color:var(--hero-muted); }
+  .wgrid { display:grid; grid-template-columns:1.35fr 1fr; gap:12px; }
+  .thead, .trow { display:grid; grid-template-columns:1fr 140px 110px 90px; gap:10px; align-items:center; }
+  .thead { font-size:11px; color:var(--muted); letter-spacing:.06em; text-transform:uppercase; padding-bottom:4px; }
+  .trow { padding:8px 0; font-size:13px; border-top:1px solid var(--border); }
+  .who { display:flex; align-items:center; gap:10px; min-width:0; }
+  .who small { display:block; color:var(--muted); font-size:11.5px; }
+  .av { --cc:var(--c1); width:30px; height:30px; flex-shrink:0; border-radius:9px; display:flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--cc) 15%, transparent); color:var(--cc); }
+  .av .ms { font-size:17px; }
+  .chip { --cc:var(--c1); display:inline-flex; align-items:center; gap:6px; font-size:11.5px; padding:2px 9px; border-radius:999px; background:color-mix(in srgb, var(--cc) 13%, transparent); width:max-content; }
+  .chip i { width:6px; height:6px; border-radius:50%; background:var(--cc); }
+  .amt { text-align:right; }
+  .donutwrap { display:flex; gap:18px; align-items:center; }
+  .lg { display:flex; flex-direction:column; gap:7px; flex:1; font-size:12.5px; }
+  .lg div { --cc:var(--c1); display:grid; grid-template-columns:8px 1fr auto; gap:8px; align-items:center; }
+  .lg i { width:8px; height:8px; border-radius:50%; background:var(--cc); }
+  .lg span:first-of-type { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  /* ---------- Concept A: borderless tonal cards, filled hero ---------- */
+  .dir-a .seg span.on { color:var(--accent); }
+
+  /* ---------- Concept B: editorial, hairlines instead of boxes ---------- */
+  .dir-b .card { background:transparent; border-radius:0; padding:12px 0 0; border-top:1px solid var(--border); }
+  .dir-b .card__title { font-family:var(--font-num); font-size:18px; font-weight:400; }
+  .dir-b .hero { padding:4px 0 2px; border-radius:0; }
+  .dir-b .hero__amt { font-size:50px; line-height:56px; letter-spacing:-.02em; }
+  .dir-b .stats, .dir-b .kpis { gap:0; border-top:1px solid var(--border); border-bottom:1px solid var(--border); }
+  .dir-b .stat, .dir-b .kpi { background:transparent; border-radius:0; padding:10px 0 10px 12px; }
+  .dir-b .stat + .stat, .dir-b .kpi + .kpi { border-left:1px solid var(--border); }
+  .dir-b .stat:first-child, .dir-b .kpi:first-child { padding-left:0; }
+  .dir-b .stat__v { font-size:20px; }
+  .dir-b .kpi { padding:12px 16px; } .dir-b .kpi__v { font-size:27px; }
+  .dir-b .stepper { background:transparent; border:1px solid var(--border); }
+  .dir-b .seg { background:transparent; border:1px solid var(--border); }
+  .dir-b .seg span.on { background:var(--text); color:var(--bg); }
+  .dir-b .review { background:transparent; border:1px solid var(--review); }
+  .dir-b .cat { grid-template-columns:1fr auto; padding:7px 0; }
+  .dir-b .cat + .cat { border-top:1px solid var(--border); }
+  .dir-b .cat__ico { display:none; }
+  .dir-b .cat__track { grid-column:1 / 3; height:2px; background:transparent; }
+  .dir-b .cat__amt { font-size:16px; }
+  .dir-b .tab .ic { height:26px; }
+  .dir-b .tab.on .ms { font-variation-settings:'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+  .dir-b .tab.on .lb { border-bottom:1.5px solid currentColor; }
+  .dir-b .brand { font-family:var(--font-num); font-weight:400; font-size:19px; }
+  .dir-b .mark { display:none; }
+  .dir-b .nav { border-radius:0; border-left:2px solid transparent; padding-left:12px; }
+  .dir-b .nav.on { border-left-color:var(--accent); }
+  .dir-b .wtitle { font-size:32px; line-height:38px; }
+  .dir-b .av { border-radius:4px; background:var(--surface-2); color:var(--text); }
+  .dir-b .chip { background:transparent; border:1px solid var(--border); }
+  .dir-b .btn { background:var(--text); color:var(--bg); }
+
+  /* ---------- Concept C: vivid, floating tab bar ---------- */
+  .dir-c .card, .dir-c .stat, .dir-c .kpi, .dir-c .stepper { border:1px solid var(--border); }
+  .dir-c .kpi--hero { border-color:transparent; }
+  .dir-c .seg span.on { background:var(--accent); color:var(--on-accent); }
+  .dir-c .bar { border-radius:999px; background:var(--accent-soft); }
+  .dir-c .bar.now { background:var(--accent); }
+  .dir-c .cat__ico, .dir-c .av { border-radius:999px; }
+  .dir-c .pscroll { padding-bottom:90px; }
+  .dir-c .tabs { position:absolute; left:14px; right:14px; bottom:16px; border:0; border-radius:999px; padding:6px 10px; align-items:center; }
+  .dir-c .tab { width:auto; } .dir-c .tab .lb { display:none; }
+  .dir-c .tab .ic { width:46px; height:46px; }
+  .dir-c .tab.fab .ic { background:var(--accent); color:var(--on-accent); width:54px; height:54px; margin-top:-26px; border:4px solid var(--bg); }
+  .dir-c .tab.fab.on .ic, .dir-c .tab.fab .ic { background:var(--accent); }
+  .dir-c .hero__amt { font-size:34px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Finance Tracker: look and feel concepts</h1>
+      <p class="lead">
+        Three style options for the phone app and the website. Each one shows the same Home screen with the same data,
+        so you can compare them directly. All three keep the app's rules: text is never heavier than weight 500,
+        spending, income and review keep their own colours, and every screen has a light and a dark theme.
+      </p>
+    </div>
+    <div class="toggle" role="group" aria-label="Theme">
+      <button data-pref="light">Light</button><button data-pref="dark">Dark</button><button data-pref="system">System</button>
+    </div>
+  </div>
+  <nav class="jump">
+    <a href="#today">Today</a><a href="#a">A · Calm, refined</a><a href="#b">B · Ink and paper</a><a href="#c">C · Vivid</a><a href="#ideas">Ideas for any option</a><a href="#path">Next steps</a>
+  </nav>
+
+  <section class="block" id="today">
+    <div class="block__head"><h2>Today's look</h2><span class="tag">docs/design/mockups</span></div>
+    <div class="today">
+      <img class="only-light" src="../docs/design/mockups/finance-home-mockup.png" alt="Current Home screen, light theme" />
+      <img class="only-dark" src="../docs/design/mockups/finance-home-mockup-dark.png" alt="Current Home screen, dark theme" />
+      <div class="notes">
+        <div>
+          <h3>What works</h3>
+          <ul>
+            <li>Clear meaning in colour: red for spent, green for received, amber for review.</li>
+            <li>One type scale shared by every screen (<code>docs/design/TYPE_SCALE.md</code>).</li>
+            <li>Dense, scannable screens and a complete dark theme.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>What feels flat</h3>
+          <ul>
+            <li>Every block is the same outlined white card, so nothing leads the eye. The net-spent figure looks like just another card.</li>
+            <li>All category icons look the same, so the "Where it went" list is slow to scan.</li>
+            <li>The trend chart is low-contrast grey and only shows totals, not whether you are on track.</li>
+            <li>The phone uses the system font while the website uses Inter, so the two apps feel slightly different.</li>
+            <li>No brand moment: the login, splash and empty states look like any other screen.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block dir dir-a" id="a">
+    <div class="block__head"><span class="letter">A</span><h2>Calm, refined</h2><span class="tag">Picked</span><span class="tag">Effort: small</span><span class="tag">Risk: low</span></div>
+    <p class="tagline">Keep the teal brand and polish it. One strong focal point, fewer borders, colour-coded categories, and the same font in both apps.</p>
+    <div class="swatches" data-swatches></div>
+    <div class="stage" data-render="a"></div>
+    <div class="notes">
+      <div><h3>What changes</h3><ul>
+        <li>The net-spent card is filled teal. It is the one thing that stands out, and everything else steps back.</li>
+        <li>Cards lose their outline: white on soft grey (tonal) instead of boxed. Less visual noise.</li>
+        <li>Each category gets its own colour for its icon and bar, so the list is quick to scan.</li>
+        <li>Inter in both apps, with tabular numbers (every digit has the same width, so amounts line up) and smaller paise.</li>
+        <li>Keeps the soft pill behind the active tab that the app already has.</li>
+      </ul></div>
+      <div><h3>Where the work is</h3><ul>
+        <li>Mostly token changes in <code>mobile/src/constants/theme.ts</code> and <code>web/src/styles.css</code>.</li>
+        <li>New hero card style. A colour for each category (from its id, or a new stored field).</li>
+        <li>Load Inter on mobile with <code>expo-font</code>.</li>
+      </ul></div>
+      <div><h3>Good for</h3><ul>
+        <li>A quick, safe refresh that keeps the approved mockups and app icon ideas valid.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="block dir dir-b" id="b">
+    <div class="block__head"><span class="letter">B</span><h2>Ink and paper</h2><span class="tag">Effort: medium</span><span class="tag">Risk: medium</span></div>
+    <p class="tagline">An editorial, premium feel, like a well-printed bank statement. Warm paper background, ink text, serif numbers, and thin lines instead of boxes.</p>
+    <div class="swatches" data-swatches></div>
+    <div class="stage" data-render="b"></div>
+    <div class="notes">
+      <div><h3>What changes</h3><ul>
+        <li>Big figures use a serif font (Fraunces) at weight 400. It looks premium without breaking the "nothing above 500" rule.</li>
+        <li>Thin divider lines replace cards. Fewer containers and more space.</li>
+        <li>A "spending pace" line compares this month with last month, day by day. It answers "am I on track?" better than 12 bars.</li>
+        <li>One deep-green accent. Categories share a single ink colour, so the screen stays quiet.</li>
+      </ul></div>
+      <div><h3>Where the work is</h3><ul>
+        <li>A second font on both apps, and a "flat" variant of the card component.</li>
+        <li>A new pace chart. It needs a daily running total from the analytics in <code>packages/core</code>.</li>
+        <li>New dark palette (warm charcoal) and a contrast check on the paper background.</li>
+      </ul></div>
+      <div><h3>Watch out for</h3><ul>
+        <li>One colour for all categories is calm, but slower to tell apart than option A.</li>
+        <li>Serif numbers need a check at small sizes and with large system text.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="block dir dir-c" id="c">
+    <div class="block__head"><span class="letter">C</span><h2>Vivid</h2><span class="tag">Effort: large</span><span class="tag">Risk: higher</span></div>
+    <p class="tagline">Energetic and modern, closer to consumer fintech apps. A deep indigo brand, a bright category palette, rounder shapes, and a floating tab bar.</p>
+    <div class="swatches" data-swatches></div>
+    <div class="stage" data-render="c"></div>
+    <div class="notes">
+      <div><h3>What changes</h3><ul>
+        <li>A deep-indigo hero with a category ring chart, so the first screen shows both "how much" and "where".</li>
+        <li>A floating tab bar with a raised Import button. The most common action is always one tap away.</li>
+        <li>A dark sidebar on the website gives the app a strong frame.</li>
+        <li>Plus Jakarta Sans and 24px corners for a friendlier shape.</li>
+      </ul></div>
+      <div><h3>Where the work is</h3><ul>
+        <li>A new brand colour, so the app icon, splash, login and every accent use need rework.</li>
+        <li>A new tab bar component on mobile, and a ring chart on both apps.</li>
+      </ul></div>
+      <div><h3>Watch out for</h3><ul>
+        <li>Moves away from the teal brand and the existing icon concepts.</li>
+        <li>Many colours on one screen. Keep them for categories only, never for decoration.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="block" id="ideas">
+    <div class="block__head"><h2>Ideas that work with any option</h2></div>
+    <div class="ideas">
+      <div class="idea"><div class="idea__t"><span class="ms">palette</span>One shared source for colours</div>
+        <p>Colours are copied by hand into <code>theme.ts</code>, <code>styles.css</code> and <code>mock.css</code>. A small tokens package in <code>packages/</code> can generate all three, so the apps never drift apart.</p></div>
+      <div class="idea"><div class="idea__t"><span class="ms">category</span>Category colour and icon</div>
+        <p>Store a colour and icon on each category. Use them in rows, filter chips, charts and the transaction sheet, so a category looks the same everywhere.</p></div>
+      <div class="idea"><div class="idea__t"><span class="ms">currency_rupee</span>Money typography</div>
+        <p>Tabular numbers everywhere, smaller paise, and a clear − or + sign next to the colour, so colour is never the only clue.</p></div>
+      <div class="idea"><div class="idea__t"><span class="ms">animation</span>Gentle motion</div>
+        <p>The hero number counts up, bottom sheets spring open, and the phone gives a light vibration (haptic) when you pick a category. All of this turns off when "reduce motion" is on.</p></div>
+      <div class="idea"><div class="idea__t"><span class="ms">swipe</span>Mobile gestures</div>
+        <p>Swipe a transaction to change its category or mark it as a self-transfer. A large title that shrinks as you scroll.</p></div>
+      <div class="idea"><div class="idea__t"><span class="ms">keyboard</span>Website power features</div>
+        <p>A collapsible sidebar, a Ctrl+K search box for any screen or payee, keyboard shortcuts in Activity, and a compact or comfortable row density switch.</p></div>
+      <div class="idea"><div class="idea__t"><span class="ms">hourglass_empty</span>Better loading and empty states</div>
+        <p>Loading placeholders shaped like the real content, and a friendly illustration and one clear action when there is no data yet.</p></div>
+      <div class="idea"><div class="idea__t"><span class="ms">verified</span>Brand moment</div>
+        <p>Pick an icon from <code>icon-concepts.html</code> and carry it into the splash screen, login screen and favicon.</p></div>
+      <div class="idea"><div class="idea__t"><span class="ms">accessibility_new</span>Accessibility pass</div>
+        <p>Check every colour pair for WCAG AA contrast (the standard readability level) in both themes, and test with large system text.</p></div>
+    </div>
+  </section>
+
+  <section class="block" id="path">
+    <div class="block__head"><h2>Suggested next steps</h2></div>
+    <ol class="path">
+      <li>Pick an option, or mix parts of them (for example, A's colours with B's pace chart).</li>
+      <li>Update <code>ui-mocks/assets/mock.css</code> and the screen mocks for approval, as the current process asks.</li>
+      <li>Add the shared tokens package, then switch <code>theme.ts</code> and <code>styles.css</code> over to it.</li>
+      <li>Roll out screen by screen: Home first, then Activity, then the sheets.</li>
+    </ol>
+  </section>
+</div>
+
+<script>
+const CATS = [
+  { name:'Food & Dining', icon:'restaurant', amt:12480, pct:26 },
+  { name:'Rent & Utilities', icon:'home', amt:10500, pct:22 },
+  { name:'Travel', icon:'luggage', amt:7340, pct:15 },
+  { name:'Groceries', icon:'shopping_cart', amt:6200, pct:13 },
+  { name:'Shopping', icon:'shopping_bag', amt:4860, pct:10 },
+  { name:'Commute', icon:'train', amt:3120, pct:6 },
+];
+const OTHER_PCT = 8;
+const TREND = [['Sep',44],['Oct',42],['Nov',36],['Dec',43],['Jan',46],['Feb',53],['Mar',61],['Apr',52],['May',41],['Jun',31],['Jul',37],['Aug',47]];
+const PACE_DAYS = [1, 5, 9, 13, 17, 21, 25, 28, 31];
+const PACE_AUG = [0, 6.2, 14.8, 19.1, 26.4, 31.0, 37.5, 42.2, 47.0];
+const PACE_JUL = [0, 8.1, 15.0, 22.6, 28.3, 35.9, 41.2, 46.8, 51.1];
+const STATS = [
+  { k:'Spent', v:48250, tone:'spend', icon:'north_east', sub:'112 payments' },
+  { k:'Received', v:8700, tone:'income', icon:'south_west', sub:'9 credits' },
+  { k:'Refunds', v:1230, tone:'accent', icon:'undo', sub:'7 refunds' },
+];
+const TXNS = [
+  { n:'Swiggy Instamart', when:'Today, 1:12 PM', cat:3, acct:'HDFC · UPI', amt:-1240, ic:'shopping_cart' },
+  { n:'Rahul Kumar', when:'Today, 10:40 AM', cat:null, acct:'HDFC · UPI', amt:2000, ic:'person' },
+  { n:'Uber', when:'Yesterday', cat:5, acct:'Axis card', amt:-312, ic:'local_taxi' },
+  { n:'Zomato', when:'Yesterday', cat:0, acct:'HDFC · UPI', amt:-486, ic:'restaurant' },
+];
+const TABS = [['Home','home'],['Activity','history'],['Import','file_download'],['Lending','swap_horiz'],['Settings','settings']];
+const DIRS = {
+  a: { chart:'bars', webCats:'list', heroDonut:false, fab:false },
+  b: { chart:'pace', webCats:'list', heroDonut:false, fab:false },
+  c: { chart:'bars', webCats:'donut', heroDonut:true, fab:true },
+};
+const SWATCHES = [['bg','Background'],['surface','Surface'],['text','Text'],['accent','Accent'],['spend','Spent'],['income','Received'],['review','Review']];
+const FONT_LABELS = { a:'Inter 400 / 500', b:'Fraunces 400 + Inter', c:'Plus Jakarta Sans 400 / 500' };
+
+const ms = (name, cls = '') => `<span class="ms ${cls}">${name}</span>`;
+const inr = n => '₹' + Math.abs(n).toLocaleString('en-IN');
+const catVar = i => (i === null ? 'var(--income)' : `var(--c${i + 1})`);
+
+function bars(height, labelLen) {
+  const max = Math.max(...TREND.map(t => t[1]));
+  const avg = TREND.reduce((s, t) => s + t[1], 0) / TREND.length;
+  const last = TREND.length - 1;
+  return `<div class="plot" style="height:${height}px">
+      ${TREND.map(([, v], i) => `<div class="bar ${i === last ? 'now' : ''}" style="height:${(v / max) * 100}%"></div>`).join('')}
+      <div class="avg" style="bottom:${(avg / max) * 100}%"><span>avg ₹${Math.round(avg)}k</span></div>
+    </div>
+    <div class="xl">${TREND.map(([m], i) => `<span class="${i === last ? 'now' : ''}">${m.slice(0, labelLen)}</span>`).join('')}</div>`;
+}
+
+function pace(w, h) {
+  const max = 55;
+  const x = d => ((d - 1) / 30) * (w - 8) + 4;
+  const y = v => h - 4 - (v / max) * (h - 8);
+  const pts = arr => arr.map((v, i) => `${x(PACE_DAYS[i]).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const grid = [0, 25, 50].map(v => `<line class="pace__grid" x1="0" x2="${w}" y1="${y(v)}" y2="${y(v)}"/>`).join('');
+  const lastAug = PACE_AUG[PACE_AUG.length - 1];
+  return `<svg class="pace" viewBox="0 0 ${w} ${h}">${grid}
+      <polyline class="pace__prev" points="${pts(PACE_JUL)}"/>
+      <polyline class="pace__now" points="${pts(PACE_AUG)}"/>
+      <circle class="pace__dot" cx="${x(31)}" cy="${y(lastAug)}" r="4"/></svg>
+    <div class="legend"><span><i></i>August ₹47,020</span><span><i class="prev"></i>July ₹51,110</span><span>Day 1 to 31</span></div>`;
+}
+
+function donut(size, stroke, otherColor) {
+  const r = (size - stroke) / 2, circ = 2 * Math.PI * r, gap = 2;
+  let offset = 0;
+  const parts = CATS.map((c, i) => [c.pct, catVar(i)]).concat([[OTHER_PCT, otherColor]]);
+  const segs = parts.map(([pct, color]) => {
+    const len = (pct / 100) * circ;
+    const seg = `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}"
+      stroke-dasharray="${Math.max(len - gap, 0)} ${circ}" stroke-dashoffset="${-offset}"/>`;
+    offset += len;
+    return seg;
+  }).join('');
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg);flex-shrink:0">${segs}</svg>`;
+}
+
+function catRows(count) {
+  const max = CATS[0].pct;
+  return CATS.slice(0, count).map((c, i) => `<div class="cat" style="--cc:${catVar(i)}">
+      <span class="cat__ico">${ms(c.icon)}</span>
+      <span class="cat__name">${c.name}<small>${c.pct}%</small></span>
+      <span class="cat__amt num">${inr(c.amt)}</span>
+      <span class="cat__track"><span class="cat__fill" style="width:${(c.pct / max) * 100}%;display:block"></span></span>
+    </div>`).join('');
+}
+
+function catLegend() {
+  const rows = CATS.map((c, i) => `<div style="--cc:${catVar(i)}"><i></i><span>${c.name}</span><span class="num">${c.pct}%</span></div>`);
+  rows.push(`<div style="--cc:var(--surface-2)"><i></i><span>Other</span><span class="num">${OTHER_PCT}%</span></div>`);
+  return `<div class="donutwrap">${donut(112, 16, 'var(--surface-2)')}<div class="lg">${rows.join('')}</div></div>`;
+}
+
+function chartHead(d) {
+  return d.chart === 'pace'
+    ? `<div class="card__head"><span class="card__title">Spending pace</span><span class="card__meta">August vs July</span></div>`
+    : `<div class="card__head"><span class="card__title">Monthly spending</span><span class="card__meta">Last 12 months</span></div>`;
+}
+
+const reviewBanner = () =>
+  `<div class="review">${ms('flag')}<span>6 transactions need review</span><span class="review__cta">Review${ms('chevron_right', 'sm')}</span></div>`;
+
+function phone(id) {
+  const d = DIRS[id];
+  const heroDonut = d.heroDonut ? donut(78, 10, 'var(--hero-other)') : '';
+  return `<div class="phone"><div class="screen">
+    <div class="sbar"><span>9:41</span><span>${ms('signal_cellular_alt')}${ms('wifi')}${ms('battery_full')}</span></div>
+    <div class="pscroll">
+      <div class="phead"><div><div class="overline">Good afternoon</div><div class="ptitle">Nikhil</div></div><span class="sync">${ms('cloud_done')}Backed up</span></div>
+      <div class="period"><div class="stepper">${ms('chevron_left')}<span>August 2026</span>${ms('chevron_right')}</div><div class="seg"><span class="on">Month</span><span>Year</span></div></div>
+      <div class="hero"><div>
+          <span class="overline">Net spent · August</span>
+          <span class="hero__amt num">₹47,020<span class="paise">.00</span></span>
+          <span class="hero__sub">${ms('south', 'xs')}8% less than July · 128 transactions</span>
+        </div>${heroDonut}</div>
+      <div class="stats">${STATS.map(s => `<div class="stat"><span class="stat__k">${ms(s.icon, 'xs t-' + s.tone)}${s.k}</span><span class="stat__v num t-${s.tone}">${inr(s.v)}</span></div>`).join('')}</div>
+      ${reviewBanner()}
+      <div class="card">${chartHead(d)}${d.chart === 'pace' ? pace(300, 110) : bars(96, 1)}</div>
+      <div class="card"><div class="card__head"><span class="card__title">Where it went</span><span class="card__meta">24 categories</span></div>${catRows(4)}</div>
+    </div>
+    <nav class="tabs">${TABS.map(([label, icon], i) =>
+      `<span class="tab ${i === 0 ? 'on' : ''} ${d.fab && i === 2 ? 'fab' : ''}"><span class="ic">${ms(icon)}</span><span class="lb">${label}</span></span>`).join('')}</nav>
+  </div></div>`;
+}
+
+function web(id) {
+  const d = DIRS[id];
+  const kpis = `<div class="kpi kpi--hero"><span class="overline">Net spent</span><span class="kpi__v num">₹47,020<span class="paise">.00</span></span><span class="kpi__s">${ms('south', 'xs')}8% vs July</span></div>`
+    + STATS.map(s => `<div class="kpi"><span class="overline">${s.k}</span><span class="kpi__v num t-${s.tone}">${inr(s.v)}</span><span class="kpi__s">${s.sub}</span></div>`).join('');
+  const rows = TXNS.map(t => {
+    const label = t.cat === null ? 'Received' : CATS[t.cat].name;
+    const sign = t.amt < 0 ? '−' : '+';
+    return `<div class="trow">
+      <div class="who"><span class="av" style="--cc:${catVar(t.cat)}">${ms(t.ic)}</span><span>${t.n}<small>${t.when}</small></span></div>
+      <span class="chip" style="--cc:${catVar(t.cat)}"><i></i>${label}</span>
+      <span class="muted">${t.acct}</span>
+      <span class="amt num ${t.amt > 0 ? 't-income' : ''}">${sign}${inr(t.amt)}</span></div>`;
+  }).join('');
+  return `<div class="browser">
+    <div class="bchrome"><i></i><i></i><i></i><span class="url">${ms('lock', 'xs')}finance-tracker.app/home</span></div>
+    <div class="app">
+      <aside class="side">
+        <div class="brand"><span class="mark">${ms('currency_rupee')}</span>Finance Tracker</div>
+        ${TABS.map(([label, icon], i) => `<span class="nav ${i === 0 ? 'on' : ''}">${ms(icon)}${label}</span>`).join('')}
+        <div class="side__foot">${ms('cloud_done')}Saved to Drive · just now</div>
+      </aside>
+      <main class="main">
+        <div class="whead">
+          <div><div class="muted" style="font-size:13px">Good afternoon, Nikhil</div><div class="wtitle">August 2026</div></div>
+          <div class="wactions"><div class="stepper">${ms('chevron_left')}${ms('chevron_right')}</div><div class="seg"><span class="on">Month</span><span>Year</span><span>All</span></div><span class="btn">${ms('file_download')}Import</span></div>
+        </div>
+        <div class="kpis">${kpis}</div>
+        <div class="wgrid">
+          <div class="card">${chartHead(d)}${d.chart === 'pace' ? pace(460, 150) : bars(150, 3)}</div>
+          <div class="card"><div class="card__head"><span class="card__title">Where it went</span><span class="card__meta">24 categories</span></div>${d.webCats === 'donut' ? catLegend() : catRows(5)}</div>
+        </div>
+        <div class="card">
+          <div class="card__head"><span class="card__title">Recent activity</span><span class="card__meta t-accent">See all</span></div>
+          <div class="thead"><span>Payee</span><span>Category</span><span>Account</span><span class="amt">Amount</span></div>
+          ${rows}
+        </div>
+      </main>
+    </div>
+  </div>`;
+}
+
+document.querySelectorAll('[data-render]').forEach(el => {
+  const id = el.dataset.render;
+  el.innerHTML = phone(id) + web(id);
+  el.parentElement.querySelector('[data-swatches]').innerHTML =
+    SWATCHES.map(([v, label]) => `<span class="sw"><i style="background:var(--${v})"></i>${label}</span>`).join('')
+    + `<span class="font-sample"><b>Aa ₹47,020</b>${FONT_LABELS[id]}</span>`;
+});
+
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+const THEME_PREFS = ['light', 'dark', 'system'];
+const urlTheme = new URLSearchParams(location.search).get('theme');
+let themePref = THEME_PREFS.includes(urlTheme) ? urlTheme : 'system';
+function applyTheme() {
+  const mode = themePref === 'system' ? (darkQuery.matches ? 'dark' : 'light') : themePref;
+  document.documentElement.dataset.mode = mode;
+  document.querySelectorAll('[data-pref]').forEach(b => b.classList.toggle('is-on', b.dataset.pref === themePref));
+}
+document.querySelectorAll('[data-pref]').forEach(b => b.addEventListener('click', () => { themePref = b.dataset.pref; applyTheme(); }));
+darkQuery.addEventListener('change', applyTheme);
+applyTheme();
+</script>
+</body>
+</html>

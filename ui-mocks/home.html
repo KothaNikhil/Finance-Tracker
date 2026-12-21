@@ -34,7 +34,6 @@
 
     /* Hero "NET SPENT" card. */
     .hero { display: flex; flex-direction: column; gap: var(--sp-half); }
-    .hero__rule { height: var(--hairline); background: var(--border); margin: var(--sp-2) 0; }
 
     /* SpendBarChart (spend-bar-chart.tsx): 96px plot, top + middle grid hairlines, 64%-wide bars. */
     .chart__plot { position: relative; height: 96px; display: flex; align-items: flex-end; gap: var(--sp-half); }
@@ -85,6 +84,8 @@
       Home tab: net spent for the selected Month / Year / All period, the monthly (or yearly) trend, and the
       "Where it went" category breakdown with its sub-category drill-down sheet. Opens on <b>Year</b> view for the newest
       year with data. Header title is the signed-in user's first name (falls back to "Home").
+      <b>Look and feel option A (proposed):</b> the NET SPENT card is filled teal with smaller paise, Spent / Received / Refunds
+      sit below it as tiles, cards have no outline, and each category bar uses that category's colour.
       Source: <code>mobile/src/app/index.tsx</code>, <code>components/home-period-selector.tsx</code>,
       <code>stat-tile.tsx</code>, <code>spend-bar-chart.tsx</code>, <code>category-breakdown.tsx</code>,
       <code>category-detail.tsx</code>, <code>info-disclosure.tsx</code>, <code>feedback-banner.tsx</code>,
@@ -114,21 +115,20 @@
               </div>
             </div>
 
-            <div class="card hero">
+            <div class="card card--hero hero">
               <span class="t-overline muted">NET SPENT</span>
-              <span class="t-amount-lg">₹4,59,590.40</span>
+              <span class="t-amount-lg">₹4,59,590<span class="paise">.40</span></span>
               <div class="info-row">
                 <div class="info-row__content"><span class="t-caption muted truncate" style="display:block">2026 · 1284 counted transactions</span></div>
                 <button class="info-btn" aria-label="How these totals are counted"><span class="ms">info</span></button>
               </div>
-              <div class="hero__rule"></div>
-              <div class="stat-strip">
-                <div class="stat-col"><span class="t-caption muted">Spent</span><span class="t-stat c-spend">₹4,78,214.40</span></div>
-                <div class="stat-divider"></div>
-                <div class="stat-col"><span class="t-caption muted">Received</span><span class="t-stat c-income">₹9,86,500.00</span></div>
-                <div class="stat-divider"></div>
-                <div class="stat-col"><span class="t-caption muted">Refunds</span><span class="t-stat c-accent">₹18,624.00</span></div>
-              </div>
+            </div>
+            <div class="stat-strip stat-strip--tiles">
+              <div class="stat-col"><span class="t-caption muted">Spent</span><span class="t-stat c-spend">₹4,78,214.40</span></div>
+              <div class="stat-divider"></div>
+              <div class="stat-col"><span class="t-caption muted">Received</span><span class="t-stat c-income">₹9,86,500.00</span></div>
+              <div class="stat-divider"></div>
+              <div class="stat-col"><span class="t-caption muted">Refunds</span><span class="t-stat c-accent">₹18,624.00</span></div>
             </div>
 
             <div class="section-head">
@@ -176,15 +176,15 @@
             </div>
             <div class="card card--sm">
               <div class="cb">
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🏠 Rent &amp; Utilities</span><span class="t-label cb__amt">₹1,85,000.00</span><span class="t-caption cb__pct">39%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:100%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🍽️ Food &amp; Dining</span><span class="t-label cb__amt">₹1,12,460.00</span><span class="t-caption cb__pct">24%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:60.8%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🛒 Groceries</span><span class="t-label cb__amt">₹68,240.40</span><span class="t-caption cb__pct">14%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:36.9%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🛍️ Shopping</span><span class="t-label cb__amt">₹49,380.00</span><span class="t-caption cb__pct">10%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:26.7%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🚕 Travel</span><span class="t-label cb__amt">₹31,760.00</span><span class="t-caption cb__pct">7%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:17.2%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🏍️ Bike</span><span class="t-label cb__amt">₹14,890.00</span><span class="t-caption cb__pct">3%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:8%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">💊 Health</span><span class="t-label cb__amt">₹9,604.00</span><span class="t-caption cb__pct">2%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:5.2%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🎬 Entertainment</span><span class="t-label cb__amt">₹4,980.00</span><span class="t-caption cb__pct">1%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:2.7%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">Uncategorized</span><span class="t-label cb__amt">₹1,900.00</span><span class="t-caption cb__pct">0%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:2%"></div></div></div>
+                <div class="cb__row" data-cat-color="1"><div class="cb__head"><span class="t-label cb__label">🏠 Rent &amp; Utilities</span><span class="t-label cb__amt">₹1,85,000.00</span><span class="t-caption cb__pct">39%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:100%"></div></div></div>
+                <div class="cb__row" data-cat-color="2"><div class="cb__head"><span class="t-label cb__label">🍽️ Food &amp; Dining</span><span class="t-label cb__amt">₹1,12,460.00</span><span class="t-caption cb__pct">24%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:60.8%"></div></div></div>
+                <div class="cb__row" data-cat-color="5"><div class="cb__head"><span class="t-label cb__label">🛒 Groceries</span><span class="t-label cb__amt">₹68,240.40</span><span class="t-caption cb__pct">14%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:36.9%"></div></div></div>
+                <div class="cb__row" data-cat-color="4"><div class="cb__head"><span class="t-label cb__label">🛍️ Shopping</span><span class="t-label cb__amt">₹49,380.00</span><span class="t-caption cb__pct">10%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:26.7%"></div></div></div>
+                <div class="cb__row" data-cat-color="3"><div class="cb__head"><span class="t-label cb__label">🚕 Travel</span><span class="t-label cb__amt">₹31,760.00</span><span class="t-caption cb__pct">7%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:17.2%"></div></div></div>
+                <div class="cb__row" data-cat-color="6"><div class="cb__head"><span class="t-label cb__label">🏍️ Bike</span><span class="t-label cb__amt">₹14,890.00</span><span class="t-caption cb__pct">3%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:8%"></div></div></div>
+                <div class="cb__row" data-cat-color="7"><div class="cb__head"><span class="t-label cb__label">💊 Health</span><span class="t-label cb__amt">₹9,604.00</span><span class="t-caption cb__pct">2%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:5.2%"></div></div></div>
+                <div class="cb__row" data-cat-color="8"><div class="cb__head"><span class="t-label cb__label">🎬 Entertainment</span><span class="t-label cb__amt">₹4,980.00</span><span class="t-caption cb__pct">1%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:2.7%"></div></div></div>
+                <div class="cb__row" data-cat-color="0"><div class="cb__head"><span class="t-label cb__label">Uncategorized</span><span class="t-label cb__amt">₹1,900.00</span><span class="t-caption cb__pct">0%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:2%"></div></div></div>
               </div>
             </div>
           </div>
@@ -215,21 +215,20 @@
               </div>
             </div>
 
-            <div class="card hero">
+            <div class="card card--hero hero">
               <span class="t-overline muted">NET SPENT</span>
-              <span class="t-amount-lg">₹58,760.00</span>
+              <span class="t-amount-lg">₹58,760<span class="paise">.00</span></span>
               <div class="info-row">
                 <div class="info-row__content"><span class="t-caption muted truncate" style="display:block">October 2026 · 143 counted transactions</span></div>
                 <button class="info-btn" aria-label="How these totals are counted"><span class="ms">info</span></button>
               </div>
-              <div class="hero__rule"></div>
-              <div class="stat-strip">
-                <div class="stat-col"><span class="t-caption muted">Spent</span><span class="t-stat c-spend">₹61,248.50</span></div>
-                <div class="stat-divider"></div>
-                <div class="stat-col"><span class="t-caption muted">Received</span><span class="t-stat c-income">₹82,000.00</span></div>
-                <div class="stat-divider"></div>
-                <div class="stat-col"><span class="t-caption muted">Refunds</span><span class="t-stat c-accent">₹2,488.50</span></div>
-              </div>
+            </div>
+            <div class="stat-strip stat-strip--tiles">
+              <div class="stat-col"><span class="t-caption muted">Spent</span><span class="t-stat c-spend">₹61,248.50</span></div>
+              <div class="stat-divider"></div>
+              <div class="stat-col"><span class="t-caption muted">Received</span><span class="t-stat c-income">₹82,000.00</span></div>
+              <div class="stat-divider"></div>
+              <div class="stat-col"><span class="t-caption muted">Refunds</span><span class="t-stat c-accent">₹2,488.50</span></div>
             </div>
 
             <div class="section-head">
@@ -277,14 +276,14 @@
             </div>
             <div class="card card--sm">
               <div class="cb">
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🏠 Rent &amp; Utilities</span><span class="t-label cb__amt">₹18,500.00</span><span class="t-caption cb__pct">30%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:100%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🍽️ Food &amp; Dining</span><span class="t-label cb__amt">₹14,820.00</span><span class="t-caption cb__pct">24%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:80.1%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🛒 Groceries</span><span class="t-label cb__amt">₹8,964.50</span><span class="t-caption cb__pct">15%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:48.5%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🛍️ Shopping</span><span class="t-label cb__amt">₹7,420.00</span><span class="t-caption cb__pct">12%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:40.1%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🚕 Travel</span><span class="t-label cb__amt">₹4,860.00</span><span class="t-caption cb__pct">8%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:26.3%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🏍️ Bike</span><span class="t-label cb__amt">₹3,210.00</span><span class="t-caption cb__pct">5%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:17.4%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">💊 Health</span><span class="t-label cb__amt">₹1,840.00</span><span class="t-caption cb__pct">3%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:9.9%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">Uncategorized</span><span class="t-label cb__amt">₹1,634.00</span><span class="t-caption cb__pct">3%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:8.8%"></div></div></div>
+                <div class="cb__row" data-cat-color="1"><div class="cb__head"><span class="t-label cb__label">🏠 Rent &amp; Utilities</span><span class="t-label cb__amt">₹18,500.00</span><span class="t-caption cb__pct">30%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:100%"></div></div></div>
+                <div class="cb__row" data-cat-color="2"><div class="cb__head"><span class="t-label cb__label">🍽️ Food &amp; Dining</span><span class="t-label cb__amt">₹14,820.00</span><span class="t-caption cb__pct">24%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:80.1%"></div></div></div>
+                <div class="cb__row" data-cat-color="5"><div class="cb__head"><span class="t-label cb__label">🛒 Groceries</span><span class="t-label cb__amt">₹8,964.50</span><span class="t-caption cb__pct">15%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:48.5%"></div></div></div>
+                <div class="cb__row" data-cat-color="4"><div class="cb__head"><span class="t-label cb__label">🛍️ Shopping</span><span class="t-label cb__amt">₹7,420.00</span><span class="t-caption cb__pct">12%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:40.1%"></div></div></div>
+                <div class="cb__row" data-cat-color="3"><div class="cb__head"><span class="t-label cb__label">🚕 Travel</span><span class="t-label cb__amt">₹4,860.00</span><span class="t-caption cb__pct">8%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:26.3%"></div></div></div>
+                <div class="cb__row" data-cat-color="6"><div class="cb__head"><span class="t-label cb__label">🏍️ Bike</span><span class="t-label cb__amt">₹3,210.00</span><span class="t-caption cb__pct">5%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:17.4%"></div></div></div>
+                <div class="cb__row" data-cat-color="7"><div class="cb__head"><span class="t-label cb__label">💊 Health</span><span class="t-label cb__amt">₹1,840.00</span><span class="t-caption cb__pct">3%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:9.9%"></div></div></div>
+                <div class="cb__row" data-cat-color="0"><div class="cb__head"><span class="t-label cb__label">Uncategorized</span><span class="t-label cb__amt">₹1,634.00</span><span class="t-caption cb__pct">3%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:8.8%"></div></div></div>
               </div>
             </div>
           </div>
@@ -315,9 +314,9 @@
               </div>
             </div>
 
-            <div class="card hero">
+            <div class="card card--hero hero">
               <span class="t-overline muted">NET SPENT</span>
-              <span class="t-amount-lg">₹17,06,881.35</span>
+              <span class="t-amount-lg">₹17,06,881<span class="paise">.35</span></span>
               <div>
                 <div class="info-row">
                   <div class="info-row__content"><span class="t-caption muted truncate" style="display:block">All time · 4912 counted transactions</span></div>
@@ -325,14 +324,13 @@
                 </div>
                 <p class="t-caption info-text">Individual credit-card statement purchases count as spending here and in the trend. Self-transfers, lending principal, and a card bill payment once it is linked to its statement are excluded from these totals, so a card bill is never counted twice. A bill payment that is not linked to a statement still counts. Refunds and cashback reduce net spent and never count as income. Amounts are stored as integer paise and shown in Indian Rupees.</p>
               </div>
-              <div class="hero__rule"></div>
-              <div class="stat-strip">
-                <div class="stat-col"><span class="t-caption muted">Spent</span><span class="t-stat c-spend">₹17,58,402.15</span></div>
-                <div class="stat-divider"></div>
-                <div class="stat-col"><span class="t-caption muted">Received</span><span class="t-stat c-income">₹38,42,600.00</span></div>
-                <div class="stat-divider"></div>
-                <div class="stat-col"><span class="t-caption muted">Refunds</span><span class="t-stat c-accent">₹51,520.80</span></div>
-              </div>
+            </div>
+            <div class="stat-strip stat-strip--tiles">
+              <div class="stat-col"><span class="t-caption muted">Spent</span><span class="t-stat c-spend">₹17,58,402.15</span></div>
+              <div class="stat-divider"></div>
+              <div class="stat-col"><span class="t-caption muted">Received</span><span class="t-stat c-income">₹38,42,600.00</span></div>
+              <div class="stat-divider"></div>
+              <div class="stat-col"><span class="t-caption muted">Refunds</span><span class="t-stat c-accent">₹51,520.80</span></div>
             </div>
 
             <div class="section-head">
@@ -371,16 +369,16 @@
             </div>
             <div class="card card--sm">
               <div class="cb">
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🏠 Rent &amp; Utilities</span><span class="t-label cb__amt">₹6,48,000.00</span><span class="t-caption cb__pct">37%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:100%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🍽️ Food &amp; Dining</span><span class="t-label cb__amt">₹4,02,316.00</span><span class="t-caption cb__pct">23%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:62.1%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🛒 Groceries</span><span class="t-label cb__amt">₹2,41,880.15</span><span class="t-caption cb__pct">14%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:37.3%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🛍️ Shopping</span><span class="t-label cb__amt">₹1,86,420.00</span><span class="t-caption cb__pct">11%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:28.8%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🚕 Travel</span><span class="t-label cb__amt">₹1,32,940.00</span><span class="t-caption cb__pct">8%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:20.5%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🏍️ Bike</span><span class="t-label cb__amt">₹61,230.00</span><span class="t-caption cb__pct">3%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:9.4%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">💊 Health</span><span class="t-label cb__amt">₹38,416.00</span><span class="t-caption cb__pct">2%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:5.9%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">🎬 Entertainment</span><span class="t-label cb__amt">₹22,180.00</span><span class="t-caption cb__pct">1%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:3.4%"></div></div></div>
+                <div class="cb__row" data-cat-color="1"><div class="cb__head"><span class="t-label cb__label">🏠 Rent &amp; Utilities</span><span class="t-label cb__amt">₹6,48,000.00</span><span class="t-caption cb__pct">37%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:100%"></div></div></div>
+                <div class="cb__row" data-cat-color="2"><div class="cb__head"><span class="t-label cb__label">🍽️ Food &amp; Dining</span><span class="t-label cb__amt">₹4,02,316.00</span><span class="t-caption cb__pct">23%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:62.1%"></div></div></div>
+                <div class="cb__row" data-cat-color="5"><div class="cb__head"><span class="t-label cb__label">🛒 Groceries</span><span class="t-label cb__amt">₹2,41,880.15</span><span class="t-caption cb__pct">14%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:37.3%"></div></div></div>
+                <div class="cb__row" data-cat-color="4"><div class="cb__head"><span class="t-label cb__label">🛍️ Shopping</span><span class="t-label cb__amt">₹1,86,420.00</span><span class="t-caption cb__pct">11%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:28.8%"></div></div></div>
+                <div class="cb__row" data-cat-color="3"><div class="cb__head"><span class="t-label cb__label">🚕 Travel</span><span class="t-label cb__amt">₹1,32,940.00</span><span class="t-caption cb__pct">8%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:20.5%"></div></div></div>
+                <div class="cb__row" data-cat-color="6"><div class="cb__head"><span class="t-label cb__label">🏍️ Bike</span><span class="t-label cb__amt">₹61,230.00</span><span class="t-caption cb__pct">3%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:9.4%"></div></div></div>
+                <div class="cb__row" data-cat-color="7"><div class="cb__head"><span class="t-label cb__label">💊 Health</span><span class="t-label cb__amt">₹38,416.00</span><span class="t-caption cb__pct">2%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:5.9%"></div></div></div>
+                <div class="cb__row" data-cat-color="8"><div class="cb__head"><span class="t-label cb__label">🎬 Entertainment</span><span class="t-label cb__amt">₹22,180.00</span><span class="t-caption cb__pct">1%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:3.4%"></div></div></div>
                 <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">📚 Education</span><span class="t-label cb__amt">₹16,500.00</span><span class="t-caption cb__pct">1%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:2.5%"></div></div></div>
-                <div class="cb__row"><div class="cb__head"><span class="t-label cb__label">Uncategorized</span><span class="t-label cb__amt">₹8,520.00</span><span class="t-caption cb__pct">0%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:2%"></div></div></div>
+                <div class="cb__row" data-cat-color="0"><div class="cb__head"><span class="t-label cb__label">Uncategorized</span><span class="t-label cb__amt">₹8,520.00</span><span class="t-caption cb__pct">0%</span><span class="cb__chev">›</span></div><div class="cb__track"><div class="cb__fill" style="width:2%"></div></div></div>
               </div>
             </div>
           </div>
@@ -407,21 +405,20 @@
                 <div class="seg"><span class="seg__item is-selected">Month</span><span class="seg__item">Year</span><span class="seg__item">All</span></div>
               </div>
             </div>
-            <div class="card hero">
+            <div class="card card--hero hero">
               <span class="t-overline muted">NET SPENT</span>
-              <span class="t-amount-lg">₹58,760.00</span>
+              <span class="t-amount-lg">₹58,760<span class="paise">.00</span></span>
               <div class="info-row">
                 <div class="info-row__content"><span class="t-caption muted truncate" style="display:block">October 2026 · 143 counted transactions</span></div>
                 <button class="info-btn"><span class="ms">info</span></button>
               </div>
-              <div class="hero__rule"></div>
-              <div class="stat-strip">
-                <div class="stat-col"><span class="t-caption muted">Spent</span><span class="t-stat c-spend">₹61,248.50</span></div>
-                <div class="stat-divider"></div>
-                <div class="stat-col"><span class="t-caption muted">Received</span><span class="t-stat c-income">₹82,000.00</span></div>
-                <div class="stat-divider"></div>
-                <div class="stat-col"><span class="t-caption muted">Refunds</span><span class="t-stat c-accent">₹2,488.50</span></div>
-              </div>
+            </div>
+            <div class="stat-strip stat-strip--tiles">
+              <div class="stat-col"><span class="t-caption muted">Spent</span><span class="t-stat c-spend">₹61,248.50</span></div>
+              <div class="stat-divider"></div>
+              <div class="stat-col"><span class="t-caption muted">Received</span><span class="t-stat c-income">₹82,000.00</span></div>
+              <div class="stat-divider"></div>
+              <div class="stat-col"><span class="t-caption muted">Refunds</span><span class="t-stat c-accent">₹2,488.50</span></div>
             </div>
             <div class="section-head">
               <div class="info-row">

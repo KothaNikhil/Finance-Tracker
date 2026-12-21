@@ -266,7 +266,7 @@ body.w :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* ================= Data table ================= */
 .tbl-wrap {
-  border: var(--hairline) solid var(--border); border-radius: var(--r-lg);
+  border: var(--hairline) solid transparent; border-radius: var(--r-lg);
   background: var(--background-element); overflow: clip;
 }
 .tbl { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
@@ -501,6 +501,11 @@ body.w :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .brk__row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 44px; align-items: center; gap: var(--sp-2); min-height: 44px; padding: var(--sp-1) var(--sp-1); border-radius: var(--r-md); cursor: pointer; }
 .brk__row:hover, .brk__row.is-active { background: var(--background-selected); }
 .brk__em { font-size: 16px; text-align: center; }
+[data-cat-color] > .brk__em {
+  width: 28px; height: 28px; border-radius: var(--r-sm);
+  display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--cc) 16%, transparent);
+}
 .brk__main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .brk__main .t-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brk__track { height: 5px; border-radius: 3px; background: var(--background-selected); overflow: hidden; }

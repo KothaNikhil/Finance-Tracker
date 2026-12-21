@@ -115,11 +115,27 @@
       </div>
     </section>
 
+    <section class="index-group">
+      <h2 class="t-overline muted">LOOK AND FEEL (PROPOSED)</h2>
+      <div class="index-grid">
+        <a class="index-card" href="look-and-feel-concepts.html">
+          <span class="row"><span class="ms">palette</span><span class="t-heading">Look and feel concepts</span></span>
+          <span class="frames-list">Three style options (Calm refined, Ink and paper, Vivid), each as a phone Home screen and a website dashboard, plus ideas that fit any option</span>
+          <span class="src">Option A picked · applied to these mocks, awaiting approval · no app code changed</span>
+        </a>
+      </div>
+    </section>
+
     <section class="rules">
       <h2 class="t-overline muted">WORKING WITH THESE MOCKS</h2>
       <ul>
         <li><code>assets/mock.css</code> mirrors <code>mobile/src/constants/theme.ts</code> (colours, spacing, radius) and the
-          <code>ThemedText</code> type scale. When a token changes in one place, change it in the other.</li>
+          <code>ThemedText</code> type scale. When a token changes in one place, change it in the other.
+          Exception: look-and-feel option A (borderless cards, filled <code>.card--hero</code>, <code>--cat-1</code>…<code>--cat-8</code>,
+          <code>--background</code>, <code>--r-lg</code>) is in the mocks only until it is approved.</li>
+        <li>Category colour: put <code>data-cat-color="N"</code> on a category row, where N is the category id mod 8, plus 1.
+          Use <code>0</code> for Uncategorized and "Everything else".</li>
+        <li>Add <code>?theme=light</code> or <code>?theme=dark</code> to any mock link to force a theme.</li>
         <li>Use only the CSS variables for colour and keep font weight at 500 or below, as the app does.</li>
         <li>Icons are Material Symbols, using the Android/web names the app passes to <code>SymbolView</code>.</li>
         <li>Start a new screen from <code>_template.html</code>. Show one phone frame per state, sheet or dialog.</li>

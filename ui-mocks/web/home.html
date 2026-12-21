@@ -11,7 +11,6 @@
   <style>
     .period { display: flex; align-items: center; gap: var(--sp-2); }
     .period .seg { width: 210px; }
-    .kpi-card--hero { background: var(--accent-muted); border-color: var(--accent); }
     .merch { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-1) var(--sp-3); align-items: center; }
     .merch > span { padding: var(--sp-1) 0; }
     .merch .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -52,7 +51,7 @@
 
           <!-- KPIs -->
           <div class="grid grid-4" data-except="empty error">
-            <div class="card card--lg kpi kpi-card--hero"><span class="t-overline muted">NET SPENT</span><span class="kpi__value" id="k-net">₹4,59,590.40</span><span class="t-caption muted" id="k-net-sub">1,284 counted transactions</span></div>
+            <div class="card card--lg kpi card--hero"><span class="t-overline muted">NET SPENT</span><span class="kpi__value" id="k-net">₹4,59,590.40</span><span class="t-caption muted" id="k-net-sub">1,284 counted transactions</span></div>
             <div class="card card--lg kpi"><span class="t-overline muted">SPENT</span><span class="kpi__value c-spend" id="k-spent">₹4,78,214.40</span><span class="t-caption muted kpi__delta"><span class="ms c-spend">arrow_upward</span>8% vs 2025</span></div>
             <div class="card card--lg kpi"><span class="t-overline muted">RECEIVED</span><span class="kpi__value c-income" id="k-in">₹9,86,500.00</span><span class="t-caption muted kpi__delta"><span class="ms c-income">arrow_upward</span>5% vs 2025</span></div>
             <div class="card card--lg kpi"><span class="t-overline muted">REFUNDS &amp; CASHBACK</span><span class="kpi__value c-accent" id="k-ref">₹18,624.00</span><span class="t-caption muted">Taken off spending</span></div>
@@ -166,12 +165,13 @@
             '<div class="bars__stack"><div class="bars__bar" style="height:' + (v ? v / max * 100 : 2) + '%"></div></div><span class="bars__x">' + M.MONTHS[i] + '</span></div>';
         }).join('') + (sel >= 0 ? '<span class="chart-tip" style="left:' + ((sel + 0.5) / 12 * 100) + '%;top:' + (8 + (1 - spent[sel] / max) * 160) + 'px">Nov · ' + M.inr(spent[sel]) + '</span>' : '');
 
-        var cats = [['🏠', 'Rent', 128000], ['🚗', 'EMI', 108000], ['📈', 'Investments', 60000], ['🍽️', 'Food & Dining', 42180], ['🛒', 'Groceries', 38420],
-          ['🛍️', 'Shopping', 31260], ['💡', 'Bills & Utilities', 22840], ['🚕', 'Commute', 18930], ['✈️', 'Travel', 14200], ['•', 'Everything else (6)', 14384]];
+        // [emoji, name, spent, category colour index — 0 for "Everything else"]
+        var cats = [['🏠', 'Rent', 128000, 1], ['🚗', 'EMI', 108000, 3], ['📈', 'Investments', 60000, 7], ['🍽️', 'Food & Dining', 42180, 2], ['🛒', 'Groceries', 38420, 5],
+          ['🛍️', 'Shopping', 31260, 4], ['💡', 'Bills & Utilities', 22840, 8], ['🚕', 'Commute', 18930, 6], ['✈️', 'Travel', 14200, 3], ['•', 'Everything else (6)', 14384, 0]];
         var total = 478214;
         brk.innerHTML = cats.map(function (c) {
           var pct = c[2] / total * 100;
-          return '<div class="brk__row' + (state === 'category' && c[1] === 'Groceries' ? ' is-active' : '') + '" data-cat="' + c[1] + '"><span class="brk__em">' + c[0] + '</span><div class="brk__main"><span class="t-label">' + c[1] + '</span>' +
+          return '<div class="brk__row' + (state === 'category' && c[1] === 'Groceries' ? ' is-active' : '') + '" data-cat="' + c[1] + '" data-cat-color="' + c[3] + '"><span class="brk__em">' + c[0] + '</span><div class="brk__main"><span class="t-label">' + c[1] + '</span>' +
             '<div class="brk__track"><div class="brk__fill" style="width:' + (pct / 26.8 * 100) + '%"></div></div></div>' +
             '<span class="brk__amt t-small-em">' + M.inr(c[2]) + '</span><span class="brk__pct t-caption muted">' + pct.toFixed(1) + '%</span></div>';
         }).join('');
@@ -196,6 +196,8 @@
           document.getElementById('k-in').textContent = M.inr(182500);
           document.getElementById('k-ref').textContent = M.inr(1299);
         }
+        var net = document.getElementById('k-net');
+        net.innerHTML = net.textContent.replace(/(\.\d{2})$/, '<span class="paise">$1</span>');
         if (state === 'category') M.openPanel();
         document.addEventListener('click', function (e) {
           var r = e.target.closest('[data-cat]');
