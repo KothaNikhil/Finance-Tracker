@@ -251,11 +251,13 @@ In order of value:
 - Accessibility pass (keyboard, focus, contrast), performance pass (10k+ rows), Playwright smoke tests.
   - Done: dialog and panel focus, screen-reader names, axe checks on every page (contrast and
     keyboard shortcuts left for later), e2e tests for sync, export, Home and Settings, and CI.
-  - Measured on a production build, not yet fixed: the Material Symbols font is 1.1 MB (a subset of
-    the icons in use is about 20–50 KB); the Activity page loads the Excel export code before it is
-    needed; saving a 10,000-row import freezes the page for about 0.8 s (3 s on a CPU slowed 4x).
-    Scrolling, search, opening a transaction and Home stay under about 0.3 s at 10,000 rows. Measure on
-    `vite build` output: the dev server adds React development checks that make it several times slower.
+  - Performance, measured on a production build: the icon font is now a 29 KB subset (was 1.1 MB);
+    the Excel export code loads on click; a 10,000-row import saves in steps with a progress bar
+    (longest freeze 0.14 s, was 0.8 s; 0.6 s on a CPU slowed 4x, was 3.2 s). Scrolling, search,
+    opening a transaction and Home stay under about 0.3 s at 10,000 rows. Measure on `vite build`
+    output: the dev server adds React development checks that make it several times slower.
+  - Open: with 25,000+ rows on a slow CPU, opening Activity takes about 3 s and each edit can freeze
+    the page for up to 0.8 s, because every change re-reads and re-sorts all transactions.
 - Deploy to Cloudflare Pages or Netlify. Add the production origin to Google + Supabase.
 - **Exit:** the hosted site works end to end with your real account.
 
