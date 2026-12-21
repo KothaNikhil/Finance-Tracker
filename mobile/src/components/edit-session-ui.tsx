@@ -133,20 +133,22 @@ function Choice({ icon, title, detail, primary = false }: { icon: string; title:
   );
 }
 
+const OFFLINE_SAVED_PILL_MS = 3_000;
+
 /** "3 offline changes saved to Drive" style confirmation; fades after 3 s. */
 function OfflineSavedPill() {
   const { savedAfterOffline } = useSyncHealth();
-  const [shownFor, setShownFor] = useState<number | null>(null);
+  // savedAfterOffline is the save's timestamp, so each confirmation is hidden once, by its own value.
+  const [hiddenFor, setHiddenFor] = useState<number | null>(null);
   const theme = useTheme();
 
   useEffect(() => {
     if (!savedAfterOffline) return;
-    setShownFor(savedAfterOffline);
-    const timer = setTimeout(() => setShownFor(null), 3_000);
+    const timer = setTimeout(() => setHiddenFor(savedAfterOffline), OFFLINE_SAVED_PILL_MS);
     return () => clearTimeout(timer);
   }, [savedAfterOffline]);
 
-  if (!shownFor) return null;
+  if (!savedAfterOffline || savedAfterOffline === hiddenFor) return null;
   return (
     <View pointerEvents="none" style={styles.pillWrap}>
       <ThemedView type="backgroundElement" style={[styles.pill, { borderColor: theme.border }]} accessibilityRole="alert">
