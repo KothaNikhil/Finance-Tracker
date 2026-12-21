@@ -41,8 +41,12 @@ npm run test:e2e --workspace web   # Playwright, starts the dev server on port 4
 CI (`.github/workflows/ci.yml`) runs both on every pull request, plus the typecheck, the core and
 mobile unit tests, and the web build.
 
-The e2e tests never reach Google or Supabase. `e2e/fixtures.ts` provides:
+The e2e tests never reach Google Drive or Supabase. `e2e/fixtures.ts` provides:
 
+- `test` and `expect`: import them from `./fixtures`, not `@playwright/test`. This `test` serves the
+  Material Symbols font from the `material-symbols` dev dependency and blocks other Google Fonts, so no
+  test needs the network. A test that checks Google's own font response sets
+  `test.use({ googleFonts: true })`.
 - `seedFakeSession(page)`: a signed-in Supabase session and Google token client.
 - `mockDrive(page, bytes, { lockHeldByPhone })`: a fake Drive that keeps the live file, snapshots and
   the `finance-session.json` edit lock in memory. It returns what it saw (`liveUploads`,

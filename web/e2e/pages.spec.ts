@@ -1,7 +1,6 @@
-import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import * as XLSX from 'xlsx';
-import { createSampleDatabase, mockDrive, queryScalar, seedFakeSession } from './fixtures';
+import { createSampleDatabase, expect, mockDrive, queryScalar, seedFakeSession, test } from './fixtures';
 
 const SAVE_TIMEOUT_MS = 15_000;
 /** The sample data runs Jan–Nov 2026, so Home opens on a year that has rows. */

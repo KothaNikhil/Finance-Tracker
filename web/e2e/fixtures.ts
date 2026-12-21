@@ -1,4 +1,5 @@
-import type { Page } from '@playwright/test';
+import { test as base, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import initSqlJs, { type Database } from 'sql.js';
 import { drizzle } from 'drizzle-orm/sql-js';
@@ -7,6 +8,46 @@ import { seedDatabase } from '@finance-tracker/core/db/seed-database';
 import * as schema from '@finance-tracker/core/db/schema';
 import { LOCK_FILE_NAME, lockJson, parseLockJson, type EditLock } from '@finance-tracker/core/sync/lock';
 import { FOLDER_NAME, LIVE_FILE_NAME } from '../src/drive';
+
+const GOOGLE_FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
+const ICON_FONT_CSS = /^https:\/\/fonts\.googleapis\.com\/css2\?family=Material\+Symbols\+Outlined/;
+const LOCAL_ICON_FONT_URL = 'https://fonts.gstatic.com/playwright/material-symbols-outlined.woff2';
+const LOCAL_ICON_FONT_FILE = resolve(process.cwd(), '..', 'node_modules', 'material-symbols', 'material-symbols-outlined.woff2');
+const LOCAL_ICON_FONT_CSS = `@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: block;
+  src: url(${LOCAL_ICON_FONT_URL}) format('woff2');
+}`;
+let localIconFont: Promise<Buffer> | null = null;
+
+/** Material Symbols from the `material-symbols` package instead of Google; other web fonts are blocked. */
+async function serveFontsLocally(page: Page) {
+  await page.route(GOOGLE_FONTS, async (route) => {
+    const url = route.request().url();
+    if (ICON_FONT_CSS.test(url)) return route.fulfill({ body: LOCAL_ICON_FONT_CSS, contentType: 'text/css' });
+    if (url === LOCAL_ICON_FONT_URL) {
+      localIconFont ??= readFile(LOCAL_ICON_FONT_FILE);
+      return route.fulfill({ body: await localIconFont, contentType: 'font/woff2' });
+    }
+    return route.abort();
+  });
+}
+
+/**
+ * Playwright `test` for this suite. Fonts come from local files, so no test needs the network and
+ * icons still draw as glyphs; a test that checks Google's own font response sets
+ * `test.use({ googleFonts: true })`.
+ */
+export const test = base.extend<{ googleFonts: boolean }>({
+  googleFonts: [false, { option: true }],
+  page: async ({ page, googleFonts }, use) => {
+    if (!googleFonts) await serveFontsLocally(page);
+    await use(page);
+  },
+});
+export { expect } from '@playwright/test';
 
 function loadSqlJs() {
   return initSqlJs({
@@ -349,9 +390,7 @@ export async function mockDrive(page: Page, databaseBytes: Uint8Array | null, op
       return route.fulfill({ json: { id: LOCK_FILE_ID, version: String(lockFile.version) } });
     }
     if (method === 'PATCH' && url.pathname.endsWith(`/${LIVE_FILE_ID}`)) {
-      if (request.headers()['if-match'] && request.headers()['if-match'] !== liveEtag().etag) {
-        return route.fulfill({ status: 412, json: { error: 'Precondition failed' } });
-      }
+      // Like Drive v3, ignore If-Match: the app's own revision check is what must catch a newer file.
       const uploaded = new Uint8Array(request.postDataBuffer() ?? Buffer.alloc(0));
       liveBytes = uploaded;
       liveUploads.push(uploaded);

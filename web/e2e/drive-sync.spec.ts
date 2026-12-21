@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { createSampleDatabase, mockDrive, queryScalar, seedFakeSession } from './fixtures';
+import type { Page } from '@playwright/test';
+import { createSampleDatabase, expect, mockDrive, queryScalar, seedFakeSession, test } from './fixtures';
 
 const SAVE_TIMEOUT_MS = 15_000;
 const EDITED_NOTE = 'Team dinner, paid by Ravi';

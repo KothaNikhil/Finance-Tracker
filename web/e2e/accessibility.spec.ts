@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { createSampleDatabase, mockDrive, seedFakeSession } from './fixtures';
+import type { Locator, Page } from '@playwright/test';
+import { createSampleDatabase, expect, mockDrive, seedFakeSession, test } from './fixtures';
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
