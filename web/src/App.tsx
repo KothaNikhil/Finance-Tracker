@@ -1206,7 +1206,7 @@ function AppShell({
         <nav className="w-tabs" aria-label="Main">
           {NAV_ITEMS.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `tab${isActive || (item.to === '/transactions' && location.pathname === '/activity') ? ' is-active' : ''}`}>
-              <span className="tab-ind"><Icon name={item.icon} />{item.to === '/transactions' && reviewCount > 0 && <span className="tab-badge">{reviewCount}</span>}</span><span>{item.label}</span>
+              <span className="tab-ind"><Icon name={item.icon} />{item.to === '/transactions' && reviewCount > 0 && <span className="tab-badge">{reviewCount}<span className="sr-only"> need review</span></span>}</span><span>{item.label}</span>
             </NavLink>
           ))}
         </nav>
