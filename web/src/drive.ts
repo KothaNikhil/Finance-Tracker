@@ -17,8 +17,8 @@ import {
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
-const FOLDER_NAME = 'Finance Tracker';
-const LIVE_FILE_NAME = 'finance-live.db';
+export const FOLDER_NAME = 'Finance Tracker';
+export const LIVE_FILE_NAME = 'finance-live.db';
 const SNAPSHOT_PREFIX = 'Finance-Tracker-backup-';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const SQLITE_MIME = 'application/x-sqlite3';

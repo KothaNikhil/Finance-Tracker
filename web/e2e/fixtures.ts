@@ -5,6 +5,8 @@ import { drizzle } from 'drizzle-orm/sql-js';
 import { migrateSchema } from '@finance-tracker/core/db/migrations';
 import { seedDatabase } from '@finance-tracker/core/db/seed-database';
 import * as schema from '@finance-tracker/core/db/schema';
+import { LOCK_FILE_NAME, lockJson, parseLockJson, type EditLock } from '@finance-tracker/core/sync/lock';
+import { FOLDER_NAME, LIVE_FILE_NAME } from '../src/drive';
 
 async function createEmptyDatabase(): Promise<Database> {
   const SQL = await initSqlJs({
@@ -224,32 +226,135 @@ export async function seedFakeSession(page: Page) {
   });
 }
 
-export async function mockDrive(page: Page, databaseBytes: Uint8Array | null) {
-  await page.route('https://www.googleapis.com/**', async (route) => {
-    const url = new URL(route.request().url());
-    const query = url.searchParams.get('q') ?? '';
-    const liveFile = {
-      id: 'playwright-live-db',
-      name: 'finance-live.db',
-      headRevisionId: 'revision-412',
-      modifiedTime: new Date(Date.now() - 2 * 60_000).toISOString(),
-      size: String(databaseBytes?.byteLength ?? 0),
-    };
+const LIVE_FILE_ID = 'playwright-live-db';
+const LOCK_FILE_ID = 'playwright-edit-lock';
+const FOLDER_ID = 'playwright-folder';
+const FILE_CREATED_AT = '2026-01-01T00:00:00.000Z';
+const LIVE_FILE_AGE_MS = 2 * 60_000;
+const OTHER_DEVICE_LOCK_AGE_MS = 10 * 60_000;
+const OTHER_DEVICE_REFRESH_AGE_MS = 30_000;
+const OTHER_DEVICE_LOCK_LEFT_MS = 150_000;
+const MULTIPART_BODY = /Content-Transfer-Encoding: binary\r\n\r\n([\s\S]*?)\r\n--/;
 
-    if (url.searchParams.get('alt') === 'media' && databaseBytes) {
-      await route.fulfill({ body: Buffer.from(databaseBytes), contentType: 'application/octet-stream' });
-    } else if (query.includes("name='Finance Tracker'")) {
-      await route.fulfill({
-        json: { files: [{ id: 'playwright-folder', name: 'Finance Tracker', mimeType: 'application/vnd.google-apps.folder' }] },
-      });
-    } else if (query.includes("name='finance-live.db'")) {
-      await route.fulfill({ json: { files: databaseBytes ? [liveFile] : [] } });
-    } else if (url.pathname.endsWith('/playwright-live-db')) {
-      await route.fulfill({ json: liveFile, headers: { etag: '"revision-412"' } });
-    } else if (query.includes('name contains')) {
-      await route.fulfill({ json: { files: [] } });
-    } else {
-      await route.fulfill({ status: 404, json: { error: 'Unexpected mocked Drive request' } });
-    }
+interface FakeDriveOptions {
+  /** Start with a fresh edit lock held by the phone, so the tab opens on "Take over / View only". */
+  lockHeldByPhone?: boolean;
+}
+
+/** What the fake Drive saw, for tests that check saves, snapshots and the edit lock. */
+export interface FakeDrive {
+  /** Every upload of the live database, oldest first. */
+  readonly liveUploads: Uint8Array[];
+  /** Names of snapshot files created in the Drive folder. */
+  readonly snapshotNames: string[];
+  /** The parsed edit lock, or null when no device holds it. */
+  lock(): EditLock | null;
+  /** Another device saves the live file: its revision moves on and the next upload from this tab conflicts. */
+  saveFromAnotherDevice(): void;
+}
+
+function phoneLock(now: number): EditLock {
+  return {
+    deviceId: 'playwright-phone',
+    deviceLabel: 'your phone',
+    platform: 'phone',
+    acquiredAt: new Date(now - OTHER_DEVICE_LOCK_AGE_MS).toISOString(),
+    refreshedAt: new Date(now - OTHER_DEVICE_REFRESH_AGE_MS).toISOString(),
+    expiresAt: new Date(now + OTHER_DEVICE_LOCK_LEFT_MS).toISOString(),
+  };
+}
+
+/**
+ * A stateful stand-in for the Drive v3 endpoints the website calls: folder, live file (download,
+ * revision, upload), snapshots, and the `finance-session.json` edit lock with Drive-style versions.
+ */
+export async function mockDrive(page: Page, databaseBytes: Uint8Array | null, options: FakeDriveOptions = {}): Promise<FakeDrive> {
+  let liveBytes = databaseBytes;
+  let liveRevision = 412;
+  let liveModifiedAt = new Date(Date.now() - LIVE_FILE_AGE_MS).toISOString();
+  let lockFile: { body: string; version: number } | null = options.lockHeldByPhone
+    ? { body: lockJson(phoneLock(Date.now())), version: 1 }
+    : null;
+  const liveUploads: Uint8Array[] = [];
+  const snapshotNames: string[] = [];
+
+  const liveFile = () => ({
+    id: LIVE_FILE_ID,
+    name: LIVE_FILE_NAME,
+    headRevisionId: `revision-${liveRevision}`,
+    createdTime: FILE_CREATED_AT,
+    modifiedTime: liveModifiedAt,
+    size: String(liveBytes?.byteLength ?? 0),
   });
+  const liveEtag = () => ({ etag: `"revision-${liveRevision}"` });
+  const lockListing = () => (lockFile ? [{ id: LOCK_FILE_ID, name: LOCK_FILE_NAME, createdTime: FILE_CREATED_AT }] : []);
+
+  await page.route('https://www.googleapis.com/**', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const method = request.method();
+    const query = url.searchParams.get('q') ?? '';
+    const isMedia = url.searchParams.get('alt') === 'media';
+    const isUpload = url.pathname.includes('/upload/');
+
+    if (method === 'GET' && query.includes(`name='${FOLDER_NAME}'`)) {
+      return route.fulfill({ json: { files: [{ id: FOLDER_ID, name: FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' }] } });
+    }
+    if (method === 'GET' && query.includes(`name='${LIVE_FILE_NAME}'`)) {
+      return route.fulfill({ json: { files: liveBytes ? [liveFile()] : [] } });
+    }
+    if (method === 'GET' && query.includes(`name='${LOCK_FILE_NAME}'`)) {
+      return route.fulfill({ json: { files: lockListing() } });
+    }
+    if (method === 'GET' && query.includes('name contains')) {
+      return route.fulfill({ json: { files: snapshotNames.map((name, index) => ({ id: `playwright-snapshot-${index}`, name, modifiedTime: liveModifiedAt })) } });
+    }
+    if (method === 'GET' && url.pathname.endsWith(`/${LIVE_FILE_ID}`)) {
+      if (isMedia && liveBytes) return route.fulfill({ body: Buffer.from(liveBytes), contentType: 'application/octet-stream' });
+      return route.fulfill({ json: liveFile(), headers: liveEtag() });
+    }
+    if (method === 'GET' && url.pathname.endsWith(`/${LOCK_FILE_ID}`)) {
+      if (!lockFile) return route.fulfill({ status: 404, json: { error: 'Lock file deleted' } });
+      if (isMedia) return route.fulfill({ body: lockFile.body, contentType: 'application/json' });
+      return route.fulfill({ json: { id: LOCK_FILE_ID, version: String(lockFile.version) } });
+    }
+    if (method === 'POST' && isUpload) {
+      const body = request.postDataBuffer()?.toString('latin1') ?? '';
+      const content = MULTIPART_BODY.exec(body)?.[1] ?? '';
+      if (body.includes(`"${LOCK_FILE_NAME}"`)) {
+        lockFile = { body: content, version: 1 };
+        return route.fulfill({ json: { id: LOCK_FILE_ID, name: LOCK_FILE_NAME } });
+      }
+      const name = /"name":"([^"]+)"/.exec(body)?.[1] ?? 'unnamed';
+      snapshotNames.push(name);
+      return route.fulfill({ json: { id: `playwright-snapshot-${snapshotNames.length - 1}`, name, modifiedTime: new Date().toISOString() } });
+    }
+    if (method === 'PATCH' && url.pathname.endsWith(`/${LOCK_FILE_ID}`)) {
+      lockFile = { body: request.postData() ?? 'null', version: (lockFile?.version ?? 0) + 1 };
+      return route.fulfill({ json: { id: LOCK_FILE_ID, version: String(lockFile.version) } });
+    }
+    if (method === 'PATCH' && url.pathname.endsWith(`/${LIVE_FILE_ID}`)) {
+      if (request.headers()['if-match'] && request.headers()['if-match'] !== liveEtag().etag) {
+        return route.fulfill({ status: 412, json: { error: 'Precondition failed' } });
+      }
+      const uploaded = new Uint8Array(request.postDataBuffer() ?? Buffer.alloc(0));
+      liveBytes = uploaded;
+      liveUploads.push(uploaded);
+      liveRevision += 1;
+      liveModifiedAt = new Date().toISOString();
+      return route.fulfill({ json: liveFile(), headers: liveEtag() });
+    }
+    if (method === 'DELETE') return route.fulfill({ status: 204, body: '' });
+    return route.fulfill({ status: 404, json: { error: `Unexpected mocked Drive request: ${method} ${url.pathname}` } });
+  });
+
+  return {
+    liveUploads,
+    snapshotNames,
+    lock: () => (lockFile ? parseLockJson(lockFile.body) : null),
+    saveFromAnotherDevice: () => {
+      liveRevision += 1;
+      liveModifiedAt = new Date().toISOString();
+    },
+  };
 }
