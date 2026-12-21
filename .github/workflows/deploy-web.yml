@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PAGES_PROJECT_NAME: finance-tracker
+  PAGES_PROJECT_NAME: fin-tracker-web
   PAGES_PRODUCTION_BRANCH: main
   WRANGLER_VERSION: 4
 
