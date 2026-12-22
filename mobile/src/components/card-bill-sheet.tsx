@@ -4,12 +4,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Button } from '@/components/button';
+import { reconcileCardBill, summarizeCardStatementActivity } from '@/components/card-bill-model';
+import { Card } from '@/components/card';
 import { Skeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { TxnRow } from '@/components/txn-row';
 import { Spacing } from '@/constants/theme';
-import { activityDirection } from '@/core/analytics/card-activity';
 import type { ImportRow, TransactionRow } from '@/core/db/schema';
+import { formatINR } from '@/core/domain/money';
+import { useTheme } from '@/hooks/use-theme';
 
 const PREVIEW_ITEM_COUNT = 6;
 
@@ -17,6 +20,7 @@ export function CardBillSheet({
   visible,
   statement,
   items,
+  paymentPaise,
   loading,
   error,
   onRetry,
@@ -26,6 +30,8 @@ export function CardBillSheet({
   visible: boolean;
   statement: ImportRow | null;
   items: TransactionRow[];
+  /** The bank payment that was linked to this statement. */
+  paymentPaise: number;
   loading: boolean;
   error: boolean;
   onRetry: () => void;
@@ -33,8 +39,8 @@ export function CardBillSheet({
   onClose: () => void;
 }) {
   const [showAll, setShowAll] = useState(false);
-  // The old link is kept as a reference. Payment entries are not statement purchases or credits.
-  const activity = items.filter((item) => activityDirection(item) !== 'self');
+  const summary = summarizeCardStatementActivity(items);
+  const activity = summary.items;
   const shown = showAll ? activity : activity.slice(0, PREVIEW_ITEM_COUNT);
   return (
     <BottomSheet visible={visible} onClose={onClose}>
@@ -56,11 +62,20 @@ export function CardBillSheet({
                   .filter(Boolean).join(' · ') || 'Imported card statement'}
               </ThemedText>
             </View>
-          ) : null}
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary">The linked statement is not available.</ThemedText>
+          )}
+          <Reconciliation duePaise={statement?.totalDuePaise ?? null} paymentPaise={paymentPaise} />
           <ThemedText type="small" themeColor="textSecondary">
             This old link is kept for reference. Payments don’t count as spending or income.
           </ThemedText>
           <ThemedText type="overline" themeColor="textSecondary">STATEMENT ITEMS</ThemedText>
+          {!error && !loading && activity.length > 0 ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {summary.purchaseCount} purchase{summary.purchaseCount === 1 ? '' : 's'} · {summary.creditCount} credit
+              {summary.creditCount === 1 ? '' : 's'} · Itemised net {formatINR(summary.netPaise)}
+            </ThemedText>
+          ) : null}
           {error ? (
             <Button label="Couldn’t load items. Try again" onPress={onRetry} />
           ) : loading ? (
@@ -85,7 +100,47 @@ export function CardBillSheet({
   );
 }
 
+function Reconciliation({ duePaise, paymentPaise }: { duePaise: number | null; paymentPaise: number }) {
+  const theme = useTheme();
+  const { differencePaise, matched } = reconcileCardBill(duePaise, paymentPaise);
+  const values = [
+    { label: 'Statement due', value: duePaise == null ? 'Unavailable' : formatINR(duePaise) },
+    { label: 'Linked payment', value: formatINR(paymentPaise) },
+    { label: 'Difference', value: formatDifference(differencePaise) },
+  ];
+  return (
+    <Card padding="small">
+      <View style={styles.values}>
+        {values.map(({ label, value }) => (
+          <View key={label} style={styles.value}>
+            <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>{label}</ThemedText>
+            <ThemedText type="stat" numberOfLines={1} adjustsFontSizeToFit>{value}</ThemedText>
+          </View>
+        ))}
+      </View>
+      <ThemedText type="smallEmphasis" style={{ color: matched ? theme.income : theme.review }}>
+        {reconciliationStatus(differencePaise)}
+      </ThemedText>
+    </Card>
+  );
+}
+
+function formatDifference(differencePaise: number | null): string {
+  if (differencePaise == null) return '—';
+  const sign = differencePaise === 0 ? '' : differencePaise > 0 ? '+' : '−';
+  return `${sign}${formatINR(Math.abs(differencePaise))}`;
+}
+
+function reconciliationStatus(differencePaise: number | null): string {
+  if (differencePaise == null) return 'Statement due is unavailable';
+  if (differencePaise === 0) return 'Payment matches statement due';
+  const gap = formatINR(Math.abs(differencePaise));
+  return differencePaise > 0 ? `Payment is ${gap} above the statement due` : `Payment is ${gap} below the statement due`;
+}
+
 const styles = StyleSheet.create({
+  values: { flexDirection: 'row', gap: Spacing.two, marginBottom: Spacing.one },
+  value: { flex: 1, minWidth: 0 },
   safeArea: { flexShrink: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   title: { flex: 1 },

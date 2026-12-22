@@ -295,6 +295,7 @@ export function TransactionDetailController() {
           visible
           statement={linkedStatement}
           items={statementItems}
+          paymentPaise={txn?.paise ?? 0}
           loading={linkedItems.updatedAt == null}
           error={linkedItems.error != null}
           onRetry={linkedItems.retry}
