@@ -28,6 +28,7 @@ import { lendingRowLabel, type LendingLoanRef } from '@/components/lending-row-l
 import { ListSection } from '@/components/list-section';
 import { ReportsFilters } from '@/components/reports-filters';
 import { ScreenHeader } from '@/components/screen-header';
+import { SegmentedControl } from '@/components/segmented-control';
 import { Skeleton } from '@/components/skeleton';
 import { TextField } from '@/components/text-field';
 import { TextInputModal } from '@/components/text-input-modal';
@@ -41,9 +42,11 @@ import {
   type MonthKey,
   type TxnFilter,
 } from '@/core/analytics';
+import { cardPaymentDestinationLabel } from '@/core/analytics/card-activity';
 import type { TransactionRow } from '@/core/db/schema';
 import { formatINR } from '@/core/domain/money';
 import { useBusyAction } from '@/hooks/use-busy-action';
+import { useCardActivityOptions } from '@/hooks/use-card-activity-options';
 import { useTheme } from '@/hooks/use-theme';
 import { useLoans } from '@/hooks/use-lending';
 import { useTransactionDetail } from '@/hooks/use-transaction-detail';
@@ -53,6 +56,10 @@ import { useTransactionCount, useTransactionList } from '@/hooks/use-transaction
 import { saveFilteredToFolder, shareFilteredToExcel } from '@/services/export';
 
 const TOP_MERCHANTS = 12;
+const CARD_MODES = [
+  { value: 'related' as const, label: 'All related activity' },
+  { value: 'statement' as const, label: 'Card statement only' },
+];
 const DIRECTION_META = {
   out: { sign: '−', color: 'spend', label: 'Spent' },
   in: { sign: '+', color: 'income', label: 'Received' },
@@ -67,6 +74,7 @@ export default function ActivityScreen() {
   const index = useCategoryIndex();
   const lists = useLists();
   const { years, months, accounts } = useDimensions();
+  const { options: cards, error: cardsError, retry: retryCards } = useCardActivityOptions();
   // Unfiltered total — distinguishes "no data at all" (import first) from "no match for filters".
   const {
     count: totalCount,
@@ -153,7 +161,23 @@ export default function ActivityScreen() {
   // compiler bail on optimizing this component).
   const onSearch = (q: string) => setSearch(q);
 
-  const baseFilter = filter ?? defaultFilter;
+  const selectedFilter = filter ?? defaultFilter;
+  const savedCardScope = selectedFilter.card;
+  // A second card with the same last four can change a card's key. Keep the chosen statement account.
+  const selectedCard = savedCardScope && (
+    cards.find((card) => card.key === savedCardScope.key) ??
+    cards.find((card) => card.statementAccounts.some((account) => savedCardScope.statementAccounts.includes(account)))
+  );
+  const baseFilter = savedCardScope && selectedCard
+    ? {
+        ...selectedFilter,
+        card: {
+          key: selectedCard.key,
+          statementAccounts: selectedCard.statementAccounts,
+          includePayments: savedCardScope.includePayments,
+        },
+      }
+    : selectedFilter;
   // Identity churn is harmless: the list/summary/breakdown hooks key on JSON.stringify(filter).
   const activeFilter: TxnFilter = { ...baseFilter, search: search || undefined };
   const update = (patch: Partial<TxnFilter>) => setFilter({ ...baseFilter, ...patch });
@@ -179,18 +203,21 @@ export default function ActivityScreen() {
   const totals = usePeriodTotals(activeFilter);
   const summary = useSummary(activeFilter);
   const { merchants, accounts: accountsSpend, people: peopleSpend, cashback } = useReportsBreakdowns(activeFilter);
-  const dataError = totalError ?? listError ?? summary.error;
+  const dataError = totalError ?? listError ?? summary.error ?? cardsError;
   const retryData = () => {
     retryTotal();
     retryList();
     summary.retry();
+    retryCards();
   };
 
   // Labels for the active-filter chips.
   const catLabel = labelForCategory(activeFilter.categoryId, index);
   const subLabel = labelForSub(activeFilter.subcategoryId, subNames);
   const periodLabel = labelForPeriod(activeFilter);
-  const chips = buildChips(activeFilter, { periodLabel, catLabel, subLabel, personNames }, update);
+  const cardScope = activeFilter.card;
+  const cardLabel = cardScope ? cardPaymentDestinationLabel(cardScope.key, cards) : null;
+  const chips = buildChips(activeFilter, { periodLabel, catLabel, subLabel, personNames, cardLabel }, update);
 
   // The transaction detail sheet (category edit, money-lent, delete) is app-wide — mounted once at
   // the root — so a row tap just opens it by id.
@@ -261,10 +288,20 @@ export default function ActivityScreen() {
         showClearAll={filter !== null || search !== ''}
       />
 
+      {cardScope ? (
+        <SegmentedControl
+          accessibilityLabel="Card activity scope"
+          options={CARD_MODES}
+          value={cardScope.includePayments ? 'related' : 'statement'}
+          onChange={(value) => update({ card: { ...cardScope, includePayments: value === 'related' } })}
+        />
+      ) : null}
+
       <ActivitySummary
         loading={loading}
         spentPaise={totals.spentPaise}
-        receivedPaise={totals.receivedPaise}
+        receivedPaise={cardScope ? totals.refundPaise : totals.receivedPaise}
+        cardView={cardScope != null}
       />
 
       {!summary.loading && summary.reviewCount > 0 ? (
@@ -316,6 +353,12 @@ export default function ActivityScreen() {
               </ThemedText>
               <ThemedText type="stat" style={[styles.tabular, { color: REFUND }]}>
                 {formatINR(cashback.totalPaise)}
+              </ThemedText>
+            </View>
+            <View style={styles.cashbackRow}>
+              <ThemedText type="small" themeColor="textSecondary">Net spent</ThemedText>
+              <ThemedText type="stat" style={styles.tabular}>
+                {formatINR(totals.netSpentPaise)}
               </ThemedText>
             </View>
           </ListSection>
@@ -383,6 +426,8 @@ export default function ActivityScreen() {
             onPressRow={openTxn}
             categoryLabelFor={(t) => rowCategoryLabel(t, index.byId, subNames)}
             lendingLabelFor={lendingLabelFor}
+            cardDestinationFor={(t) =>
+              t.cardPaymentDestination ? cardPaymentDestinationLabel(t.cardPaymentDestination, cards) : null}
             showReviewBadge
             groupBy="month-day"
             rowVariant="activity"
@@ -411,6 +456,7 @@ export default function ActivityScreen() {
         months={months}
         categories={index.categories}
         accounts={accounts}
+        cards={cards}
         people={lists.people}
         search={search}
         onApply={setFilter}
@@ -555,7 +601,13 @@ interface FilterChip {
 
 function buildChips(
   f: TxnFilter,
-  labels: { periodLabel: string; catLabel: string; subLabel: string; personNames: Map<number, string> },
+  labels: {
+    periodLabel: string;
+    catLabel: string;
+    subLabel: string;
+    personNames: Map<number, string>;
+    cardLabel: string | null;
+  },
   update: (patch: Partial<TxnFilter>) => void,
 ): FilterChip[] {
   const chips: FilterChip[] = [];
@@ -563,6 +615,7 @@ function buildChips(
   if (f.categoryId !== undefined) chips.push({ key: 'cat', label: labels.catLabel, clear: () => update({ categoryId: undefined, subcategoryId: undefined }) });
   if (f.subcategoryId !== undefined) chips.push({ key: 'sub', label: labels.subLabel, clear: () => update({ subcategoryId: undefined }) });
   if (f.account !== undefined) chips.push({ key: 'acct', label: f.account, clear: () => update({ account: undefined }) });
+  if (labels.cardLabel) chips.push({ key: 'card', label: labels.cardLabel, clear: () => update({ card: undefined }) });
   if (f.personId !== undefined) {
     const label = f.personId === null ? 'Not assigned' : (labels.personNames.get(f.personId) ?? 'Person');
     chips.push({ key: 'person', label, clear: () => update({ personId: undefined }) });

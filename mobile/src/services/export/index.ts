@@ -9,6 +9,7 @@
 
 import type { LendingLoanRef } from '@/components/lending-row-label';
 import { countablePaise, type TxnFilter } from '@/core/analytics';
+import { activityDirection, cardActivityLabel } from '@/core/analytics/card-activity';
 import { loanAllocations, loans } from '@/core/db/schema';
 import type { Direction } from '@/core/domain/money';
 import { buildFilteredWorkbook, type ExportTxn } from '@/core/export';
@@ -103,7 +104,8 @@ function loadExportTxns(filter: TxnFilter): ExportTxn[] {
         transferRole: isTransferRole(r.transferRole) ? r.transferRole : null,
         loanAllocations: allocationsByTxn.get(r.id),
       }),
-      direction: r.direction as Direction,
+      direction: activityDirection(r),
+      activityLabel: cardActivityLabel(r) ?? undefined,
       isRefund: r.isRefund,
       counterparty: exportCounterparty(r, {
         personName: r.personId != null ? (personNames.get(r.personId) ?? null) : null,

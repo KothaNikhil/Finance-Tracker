@@ -7,6 +7,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
 import type { MonthKey, TxnFilter } from '@/core/analytics';
+import { cardActivityOptions } from '@/core/analytics/card-activity';
 import { ActivityFilterBar } from '../activity-filter-bar';
 import { ReportsFilters, type ReportsFiltersProps } from '../reports-filters';
 
@@ -123,6 +124,47 @@ beforeEach(() => {
 });
 
 describe('Activity filter sheet', () => {
+  it('picks a single card across statements and keeps the mode in the shared filter', async () => {
+    const accounts = ['Axis Credit Card •1234', 'Axis Credit Card •1234', 'Axis Credit Card •4321'];
+    const cards = cardActivityOptions(accounts);
+    const first = cards.find((card) => card.key === 'axis:1234')!;
+    const second = cards.find((card) => card.key === 'axis:4321')!;
+    const { screen, props } = await openSheet({
+      cards,
+      search: 'payment',
+      initial: { card: { key: second.key, statementAccounts: second.statementAccounts, includePayments: false } },
+    });
+
+    await fireEvent.press(screen.getByRole('button', { name: `Credit card: ${second.label}` }));
+    await fireEvent.press(screen.getByRole('button', { name: first.label }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Apply filters' }));
+    expect(props.onApply).toHaveBeenLastCalledWith({
+      card: { key: first.key, statementAccounts: first.statementAccounts, includePayments: false },
+    });
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear the credit card filter' }));
+    expect(screen.getByRole('button', { name: 'Credit card: All accounts' })).toBeTruthy();
+  });
+
+  it('switches between a card scope and a single account without intersecting them', async () => {
+    const cards = cardActivityOptions(['Axis Credit Card •1234']);
+    const { screen, props } = await openSheet({ cards, initial: { account: 'KVB - 22' } });
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Credit card: All accounts' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Axis Credit Card •1234' }));
+    expect(screen.getByRole('button', { name: 'Account: Any' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Apply filters' }));
+    expect(props.onApply).toHaveBeenLastCalledWith({
+      card: { key: 'axis:1234', statementAccounts: ['Axis Credit Card •1234'], includePayments: true },
+    });
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Account: Any' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'KVB - 22' }));
+    expect(screen.getByRole('button', { name: 'Credit card: All accounts' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Apply filters' }));
+    expect(props.onApply).toHaveBeenLastCalledWith({ account: 'KVB - 22' });
+  });
+
   it('reaches and applies every filter dimension', async () => {
     const { screen, props } = await openSheet();
 

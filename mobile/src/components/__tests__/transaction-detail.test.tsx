@@ -2,13 +2,24 @@ import { fireEvent, render } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { StyleSheet, type StyleProp, type TextStyle } from 'react-native';
 
+import { cardActivityOptions } from '@/core/analytics/card-activity';
 import type { TransactionRow } from '@/core/db/schema';
 
+import { CardBillSheet } from '../card-bill-sheet';
 import { TransactionDetail, type TransactionDetailProps } from '../transaction-detail';
 
 jest.mock('expo-symbols', () => ({
   SymbolView: () => null,
 }));
+
+let mockViewOnly = false;
+jest.mock('@/services/drive/edit-session', () => ({
+  ...jest.requireActual('@/services/drive/edit-session'),
+  useViewOnly: () => mockViewOnly,
+}));
+afterEach(() => {
+  mockViewOnly = false;
+});
 
 jest.mock('@/components/bottom-sheet', () => {
   const { View: MockView } = jest.requireActual('react-native');
@@ -82,6 +93,8 @@ const txn = (patch: Partial<TransactionRow> = {}): TransactionRow =>
     loanId: null,
     importId: null,
     linkedImportId: null,
+    cardCreditLabel: null,
+    cardPaymentDestination: null,
     rawDetails: 'UPI transfer',
     rawTag: null,
     remarks: null,
@@ -117,7 +130,10 @@ const handlers = () => ({
   onRemoveCategory: jest.fn(),
   onAccept: jest.fn(),
   onManageMoneyLent: jest.fn(),
-  onManageCardBill: jest.fn(),
+  onOpenLinkedStatement: jest.fn(),
+  onSetCardCreditLabel: jest.fn(),
+  onSetCardPaymentDestination: jest.fn(),
+  onRetryCards: jest.fn(),
   onSaveNote: jest.fn(),
   onRecategorize: jest.fn(),
   onSetRefund: jest.fn(),
@@ -132,12 +148,160 @@ const baseProps: Omit<TransactionDetailProps, keyof ReturnType<typeof handlers> 
   personName: null,
   provenance: null,
   moneyLent: null,
-  cardBillLinked: false,
-  cardBillLabel: null,
-  cardSpendCount: 0,
-  cardBillSuggestion: null,
-  hasCardStatements: false,
+  linkedStatement: null,
+  cards: cardActivityOptions(['Axis Credit Card •1234', 'Axis Credit Card •4321']),
 };
+
+describe('TransactionDetail card activity', () => {
+  const credit = txn({
+    source: 'cc',
+    direction: 'in',
+    isRefund: true,
+    rawDetails: 'REWARD ADJUSTMENT',
+  });
+
+  it('starts card credits at Received and saves only the label', async () => {
+    const actions = handlers();
+    const screen = await render(<TransactionDetail {...baseProps} txn={credit} {...actions} />);
+    expect(screen.getByRole('tab', { name: 'Received', selected: true })).toBeTruthy();
+    expect(screen.getByText('REWARD ADJUSTMENT')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Refund|Money Lent|Self-transfer/ })).toBeNull();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Refund' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('tab', { name: 'Received', selected: true })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Cashback' }));
+    expect(actions.onSetCardCreditLabel).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save label' }));
+    expect(actions.onSetCardCreditLabel).toHaveBeenCalledWith('Cashback');
+    expect(actions.onSetRefund).not.toHaveBeenCalled();
+    expect(actions.onManageMoneyLent).not.toHaveBeenCalled();
+  });
+
+  it('shows the card-side payment as a self-transfer without counting controls', async () => {
+    const screen = await render(
+      <TransactionDetail
+        {...baseProps}
+        txn={{ ...credit, transferRole: 'cc_payment_received', isRefund: false, rawDetails: 'PAYMENT RECEIVED' }}
+        {...handlers()}
+      />,
+    );
+    expect(screen.getByText('Self-transfer · 31 Aug 2025 · 6:29 PM')).toBeTruthy();
+    expect(screen.getByText('PAYMENT RECEIVED')).toBeTruthy();
+    expect(screen.getByText('Excluded from spent, received and net spent')).toBeTruthy();
+    expect(screen.queryByLabelText('How this transaction is counted')).toBeNull();
+    expect(screen.queryByLabelText('Card credit label')).toBeNull();
+  });
+
+  it('shows a known bank and card, and can correct or clear the destination', async () => {
+    const actions = handlers();
+    const payment = txn({
+      source: 'bank',
+      direction: 'self',
+      originalDirection: 'out',
+      accountName: 'SBI Savings •6789',
+      cardPaymentDestination: 'axis:1234',
+    });
+    const screen = await render(<TransactionDetail {...baseProps} txn={payment} {...actions} />);
+    expect(screen.getByText('SBI Savings •6789')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Money Lent' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Self-transfer', selected: true })).toBeTruthy();
+
+    const destination = screen.getByRole('button', { name: 'Destination card: Axis Credit Card •1234' });
+    await fireEvent.press(destination);
+    await fireEvent.press(screen.getByRole('button', { name: 'Axis Credit Card •4321' }));
+    expect(actions.onSetCardPaymentDestination).toHaveBeenLastCalledWith('axis:4321');
+
+    await fireEvent.press(destination);
+    await fireEvent.press(screen.getByRole('button', { name: 'Unknown card' }));
+    expect(actions.onSetCardPaymentDestination).toHaveBeenLastCalledWith(null);
+  });
+
+  it('only offers destination editing after a bank debit is marked as a self-transfer', async () => {
+    const actions = handlers();
+    const debit = txn({ source: 'bank', direction: 'out' });
+    const screen = await render(<TransactionDetail {...baseProps} txn={debit} {...actions} />);
+    expect(screen.queryByRole('button', { name: /Destination card/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Card bill|suggested statement/i })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Self-transfer' }));
+    expect(actions.onSetSelfTransfer).toHaveBeenCalledWith(true);
+    await screen.rerender(
+      <TransactionDetail {...baseProps} txn={{ ...debit, direction: 'self', originalDirection: 'out' }} {...actions} />,
+    );
+    expect(screen.getByRole('button', { name: 'Destination card: Unknown card' })).toBeTruthy();
+  });
+
+  it('keeps old links visible without an unlink action', async () => {
+    const actions = handlers();
+    const screen = await render(
+      <TransactionDetail
+        {...baseProps}
+        txn={txn({ source: 'bank', linkedImportId: 12, transferRole: 'cc_payment' })}
+        {...actions}
+      />,
+    );
+    expect(screen.getByText('Self-transfer · 31 Aug 2025 · 6:29 PM')).toBeTruthy();
+    expect(screen.queryByLabelText('How this transaction is counted')).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Details' }));
+    expect(screen.getByText('PREVIOUSLY LINKED CARD STATEMENT')).toBeTruthy();
+    expect(screen.getByText('Import batch #12')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'View linked statement' }));
+    expect(actions.onOpenLinkedStatement).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /unlink/i })).toBeNull();
+  });
+
+  it('lets users browse and open past statement items without editing the old link', async () => {
+    mockViewOnly = true;
+    const onPressItem = jest.fn();
+    const purchase = txn({ id: 1, source: 'cc', counterpartyName: 'TrailSupply' });
+    const screen = await render(
+      <CardBillSheet
+        visible
+        statement={null}
+        items={[
+          purchase,
+          { ...credit, id: 2, counterpartyName: 'Adjustment' },
+          { ...credit, id: 3, transferRole: 'cc_payment_received', counterpartyName: 'PAYMENT RECEIVED' },
+          ...Array.from({ length: 5 }, (_, i) => txn({ id: i + 4, source: 'cc', counterpartyName: `Purchase ${i}` })),
+        ]}
+        loading={false}
+        error={false}
+        onRetry={jest.fn()}
+        onPressItem={onPressItem}
+        onClose={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('Linked card statement')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Adjustment.*Received/ })).toBeTruthy();
+    expect(screen.queryByText('PAYMENT RECEIVED')).toBeNull();
+    expect(screen.queryByRole('button', { name: /unlink|amount match/i })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'View all 7 statement items' }));
+    await fireEvent.press(screen.getByRole('button', { name: /Purchase 4.*Spent/ }));
+    expect(onPressItem).toHaveBeenCalledWith(8);
+  });
+
+  it('shows the saved label and destination without edits in view-only mode', async () => {
+    mockViewOnly = true;
+    const actions = handlers();
+    const screen = await render(
+      <TransactionDetail {...baseProps} txn={{ ...credit, cardCreditLabel: 'Cashback' }} {...actions} />,
+    );
+    expect(screen.getByRole('tab', { name: 'Cashback', selected: true, disabled: true })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save label' })).toBeNull();
+    await screen.rerender(
+      <TransactionDetail
+        {...baseProps}
+        txn={txn({ source: 'bank', direction: 'self', originalDirection: 'out', cardPaymentDestination: 'axis:4321' })}
+        {...actions}
+      />,
+    );
+    expect(screen.getByText('Axis Credit Card •4321')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Destination card/ })).toBeNull();
+    expect(actions.onSetCardCreditLabel).not.toHaveBeenCalled();
+    expect(actions.onSetCardPaymentDestination).not.toHaveBeenCalled();
+  });
+});
 
 describe('TransactionDetail category row', () => {
   it('opens the picker from the row itself instead of a separate Change button', async () => {

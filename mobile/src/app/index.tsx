@@ -50,10 +50,9 @@ import { useTransactionCount } from '@/hooks/use-transactions';
 
 const HOME_COUNTING_NOTE =
   'Individual credit-card statement purchases count as spending here and in the trend. ' +
-  'Self-transfers, lending principal, and a card bill payment once it is linked to its statement ' +
-  'are excluded from these totals, so a card bill is never counted twice. A bill payment that is ' +
-  'not linked to a statement still counts. Refunds and cashback reduce net spent and never count ' +
-  'as income. Amounts are stored as integer paise and shown in Indian Rupees.';
+  'Card bill payments marked as self-transfers, older linked payments, and lending principal ' +
+  'are excluded. Import your card statement to see the purchases. Card credits and refunds ' +
+  'reduce net spent and never count as income.';
 const MONTH_TREND_HINT =
   'Select a bar for that month; select it again to return to the whole year.';
 const ALL_TREND_HINT = 'Select a year to open its monthly view.';

@@ -18,6 +18,7 @@ interface LoanRef {
 
 const mockPickerTitles: (string | undefined)[] = [];
 let mockTxn: Record<string, unknown> | null = null;
+let mockDetailsOpen = true;
 let mockAllocations: { loanId: number; part: string | null; paise: number }[] = [];
 let mockLoans: LoanRef[] = [];
 let mockPeople: { id: number; name: string }[] = [];
@@ -35,10 +36,8 @@ jest.mock('@/components/category-picker', () => ({
 
 jest.mock('@/components/transaction-detail', () => ({ TransactionDetail: () => null }));
 jest.mock('@/components/add-to-money-lent-sheet', () => ({ AddToMoneyLentSheet: () => null }));
-jest.mock('@/components/card-bill-sheet', () => ({
-  CardBillSheet: () => null,
-  cardStatementLabel: () => 'Statement',
-}));
+jest.mock('@/components/card-bill-sheet', () => ({ CardBillSheet: () => null }));
+jest.mock('@/services/drive/edit-session', () => ({ useViewOnly: () => false }));
 
 jest.mock('@/services/db/database', () => ({ getDb: () => ({}) }));
 jest.mock('@/services/db/queries/transactions', () => ({ txnByIdQuery: () => ({ tag: 'txn' }) }));
@@ -48,8 +47,7 @@ jest.mock('@/services/db/queries/lending', () => ({
 jest.mock('@/services/db/queries/cards', () => ({
   cardStatementByIdQuery: () => ({ tag: 'none' }),
   cardStatementItemsQuery: () => ({ tag: 'none' }),
-  cardStatementsQuery: () => ({ tag: 'none' }),
-  matchingCardStatementsQuery: () => ({ tag: 'none' }),
+  cardAccountNamesQuery: () => ({ tag: 'none' }),
 }));
 jest.mock('@/services/db/repository', () => ({
   acceptTransactionReview: jest.fn(),
@@ -61,14 +59,14 @@ jest.mock('@/services/db/repository', () => ({
   createLoan: jest.fn(),
   deleteTransaction: jest.fn(),
   detachTransactionFromLoan: jest.fn(),
-  linkTxnToCardStatement: jest.fn(),
   recategorizeTransaction: jest.fn(),
+  setCardCreditLabel: jest.fn(),
+  setCardPaymentDestination: jest.fn(),
   setTransactionCategory: jest.fn(),
   setTransactionNote: jest.fn(),
   setTransactionRefund: jest.fn(),
   setTransactionSelfTransfer: jest.fn(),
   splitTransactionAcrossLoans: jest.fn(),
-  unlinkCardStatement: jest.fn(),
 }));
 
 jest.mock('@/hooks/use-live-query', () => ({
@@ -90,8 +88,7 @@ jest.mock('@/hooks/use-reference-data', () => ({
 }));
 jest.mock('@/hooks/use-transaction-detail', () => ({
   useTransactionDetail: () => ({
-    // No sheet is open, so the pill is free to render its shortcut to the last-edited row.
-    openId: null,
+    openId: mockDetailsOpen ? mockTxn?.id ?? null : null,
     lastEditedId: 77,
     openTxn: jest.fn(),
     openLast: jest.fn(),
@@ -148,6 +145,8 @@ function lendingTxn(over: Record<string, unknown> = {}) {
     loanId: 1,
     importId: null,
     linkedImportId: null,
+    cardCreditLabel: null,
+    cardPaymentDestination: null,
     rawDetails: '',
     rawTag: null,
     remarks: null,
@@ -171,6 +170,7 @@ function lastPickerTitle(): string | undefined {
 
 beforeEach(() => {
   mockPickerTitles.length = 0;
+  mockDetailsOpen = true;
   mockTxn = null;
   mockAllocations = [];
   mockLoans = [
@@ -242,6 +242,10 @@ describe('the category picker opened from a transaction', () => {
 });
 
 describe('the last-edited pill', () => {
+  beforeEach(() => {
+    mockDetailsOpen = false;
+  });
+
   it('names an in-app lending row by its person rather than showing a blank line', async () => {
     mockTxn = lendingTxn();
     const screen = await render(<LastEditedPill />);

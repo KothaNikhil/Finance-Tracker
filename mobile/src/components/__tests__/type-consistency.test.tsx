@@ -48,7 +48,6 @@ const read = (relative: string) => readFileSync(join(SRC, relative), 'utf8');
 const ROW_OWNERS = [
   'app/lending.tsx',
   'components/txn-row.tsx',
-  'components/card-bill-sheet.tsx',
   'components/attach-existing-sheet.tsx',
   'components/add-to-money-lent-sheet.tsx',
   'components/import-preview.tsx',
@@ -75,6 +74,8 @@ const txn = {
   loanId: null,
   importId: null,
   linkedImportId: null,
+  cardCreditLabel: null,
+  cardPaymentDestination: null,
   rawDetails: '',
   rawTag: null,
   remarks: null,

@@ -7,7 +7,7 @@ import {
   visibleCountingActions,
 } from '../transaction-counting-actions';
 
-const COMMON_ACTIONS = ['Self-transfer', 'Money Lent', 'Card bill'] as const;
+const COMMON_ACTIONS = ['Self-transfer', 'Refund', 'Money Lent'] as const;
 
 // Rendered label widths in dp, measured with GDI+ at 13px bold using Arial as a slightly wider
 // stand-in for Roboto, then cross-checked against a device screenshot.
@@ -15,14 +15,12 @@ const LABEL_WIDTH: Record<string, number> = {
   'Self-transfer': 76.6,
   Refund: 44.8,
   'Money Lent': 72.2,
-  'Card bill': 52.0,
 };
 
 // The sheet insets its content by 12dp a side: a 320dp screen leaves 296dp, a 360dp one 336dp and
 // the reviewed 412dp device 388dp.
 const NARROW_CONTENT_WIDTH = 296;
 const MAINSTREAM_CONTENT_WIDTH = 336;
-const WIDE_CONTENT_WIDTH = 388;
 
 jest.mock('expo-symbols', () => ({
   SymbolView: () => null,
@@ -58,42 +56,13 @@ const callbacks = () => ({
   onSetSelfTransfer: jest.fn(),
   onSetRefund: jest.fn(),
   onManageMoneyLent: jest.fn(),
-  onManageCardBill: jest.fn(),
 });
 
 describe('transaction counting controls', () => {
   it('implements the exact conditional action matrix', () => {
-    expect(
-      visibleCountingActions({
-        direction: 'out',
-        cardBillLinked: false,
-        hasCardStatements: false,
-      }),
-    ).toEqual(['self', 'moneyLent']);
-
-    expect(
-      visibleCountingActions({
-        direction: 'out',
-        cardBillLinked: false,
-        hasCardStatements: true,
-      }),
-    ).toEqual(['self', 'moneyLent', 'cardBill']);
-
-    expect(
-      visibleCountingActions({
-        direction: 'in',
-        cardBillLinked: false,
-        hasCardStatements: true,
-      }),
-    ).toEqual(['self', 'refund', 'moneyLent']);
-
-    expect(
-      visibleCountingActions({
-        direction: 'self',
-        cardBillLinked: true,
-        hasCardStatements: false,
-      }),
-    ).toEqual(['self', 'moneyLent', 'cardBill']);
+    expect(visibleCountingActions({ direction: 'out' })).toEqual(['self', 'moneyLent']);
+    expect(visibleCountingActions({ direction: 'in' })).toEqual(['self', 'refund', 'moneyLent']);
+    expect(visibleCountingActions({ direction: 'self', canManageMoneyLent: false })).toEqual(['self']);
   });
 
   it('toggles self-transfer and refund from eligible states', async () => {
@@ -103,10 +72,6 @@ describe('transaction counting controls', () => {
         direction="out"
         isRefund={false}
         moneyLent={null}
-        cardBillLinked={false}
-        cardBillLabel={null}
-        cardBillSuggestion={null}
-        hasCardStatements={false}
         {...outgoingCallbacks}
       />,
     );
@@ -122,10 +87,6 @@ describe('transaction counting controls', () => {
         direction="in"
         isRefund
         moneyLent={null}
-        cardBillLinked={false}
-        cardBillLabel={null}
-        cardBillSuggestion={null}
-        hasCardStatements
         {...incomingCallbacks}
       />,
     );
@@ -138,7 +99,7 @@ describe('transaction counting controls', () => {
     expect(outgoing.queryByRole('button', { name: 'Card bill' })).toBeNull();
   });
 
-  it('explains every selected exclusion and reopens both managers', async () => {
+  it('explains selected exclusions and reopens the loan manager', async () => {
     const actions = callbacks();
     const screen = await render(
       <TransactionCountingActions
@@ -150,10 +111,6 @@ describe('transaction counting controls', () => {
           excluded: true,
           countablePaise: 0,
         }}
-        cardBillLinked
-        cardBillLabel="Axis Credit Card · Aug 2026"
-        cardBillSuggestion={null}
-        hasCardStatements={false}
         {...actions}
       />,
     );
@@ -165,55 +122,16 @@ describe('transaction counting controls', () => {
         'This transaction is loan principal or repayment, so it is excluded from normal spending and income.',
       ),
     ).toBeTruthy();
-    expect(
-      screen.getByText('This bill-payment leg is excluded; the card purchases remain expenses.'),
-    ).toBeTruthy();
-
     await fireEvent.press(screen.getByRole('button', { name: /Manage Money Lent/ }));
-    await fireEvent.press(screen.getByRole('button', { name: /Open linked card bill/ }));
     expect(actions.onManageMoneyLent).toHaveBeenCalledTimes(1);
-    expect(actions.onManageCardBill).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the compact chips selectable and the card-bill suggestion reachable', async () => {
-    const actions = callbacks();
-    const screen = await render(
-      <TransactionCountingActions
-        direction="out"
-        isRefund={false}
-        moneyLent={null}
-        cardBillLinked={false}
-        cardBillLabel={null}
-        cardBillSuggestion="Axis Credit Card · Aug 2026"
-        hasCardStatements
-        {...actions}
-      />,
-    );
-
-    expect(screen.getByRole('button', { name: 'Self-transfer' }).props.accessibilityState).toMatchObject({
-      selected: false,
-    });
-    expect(screen.getByRole('button', { name: 'Card bill' }).props.accessibilityState).toMatchObject({
-      selected: false,
-    });
-    expect(
-      screen.getByText('The statement due matches this payment amount. Review before linking.'),
-    ).toBeTruthy();
-
-    await fireEvent.press(screen.getByRole('button', { name: /Review suggested card statement/ }));
-    expect(actions.onManageCardBill).toHaveBeenCalledTimes(1);
   });
 
   it('grows every chip to fill the row without ever squeezing a label', async () => {
     const screen = await render(
       <TransactionCountingActions
-        direction="out"
+        direction="in"
         isRefund={false}
         moneyLent={null}
-        cardBillLinked={false}
-        cardBillLabel={null}
-        cardBillSuggestion={null}
-        hasCardStatements
         {...callbacks()}
       />,
     );
@@ -239,10 +157,6 @@ describe('transaction counting controls', () => {
         direction="out"
         isRefund={false}
         moneyLent={null}
-        cardBillLinked={false}
-        cardBillLabel={null}
-        cardBillSuggestion={null}
-        hasCardStatements={false}
         {...callbacks()}
       />,
     );
@@ -273,14 +187,4 @@ describe('transaction counting controls', () => {
     expect(countingChipRowWidth(widths)).toBeLessThan(MAINSTREAM_CONTENT_WIDTH);
   });
 
-  it('keeps four actions to one row on a wide device and wraps them only below that', () => {
-    const four = [
-      LABEL_WIDTH['Self-transfer'],
-      LABEL_WIDTH.Refund,
-      LABEL_WIDTH['Money Lent'],
-      LABEL_WIDTH['Card bill'],
-    ];
-    expect(countingChipRowWidth(four)).toBeLessThanOrEqual(WIDE_CONTENT_WIDTH);
-    expect(countingChipRowWidth(four)).toBeGreaterThan(MAINSTREAM_CONTENT_WIDTH);
-  });
 });

@@ -56,6 +56,7 @@ export interface TransactionListProps {
   categoryLabelFor: (txn: TransactionRow) => string | null;
   /** Resolves person / loan identity for lending rows; omitted where loan data isn't loaded. */
   lendingLabelFor?: (txn: TransactionRow) => LendingRowLabel | null;
+  cardDestinationFor?: (txn: TransactionRow) => string | null;
   showReviewBadge?: boolean;
   ListHeaderComponent?: React.ReactElement | null;
   ListFooterComponent?: React.ReactElement | null;
@@ -74,6 +75,7 @@ export function TransactionList({
   onPressRow,
   categoryLabelFor,
   lendingLabelFor,
+  cardDestinationFor,
   showReviewBadge,
   ListHeaderComponent,
   ListFooterComponent,
@@ -137,6 +139,7 @@ export function TransactionList({
             txn={item.txn}
             categoryLabel={categoryLabelFor(item.txn)}
             lending={lendingLabelFor?.(item.txn) ?? null}
+            cardDestination={cardDestinationFor?.(item.txn) ?? null}
             onPress={onPressRow}
             showReviewBadge={showReviewBadge}
             variant={rowVariant}
@@ -159,6 +162,7 @@ function TransactionListRow({
   txn,
   categoryLabel,
   lending,
+  cardDestination,
   onPress,
   showReviewBadge,
   variant,
@@ -166,6 +170,7 @@ function TransactionListRow({
   txn: TransactionRow;
   categoryLabel: string | null;
   lending: LendingRowLabel | null;
+  cardDestination: string | null;
   onPress: (id: number) => void;
   showReviewBadge?: boolean;
   variant: TxnRowVariant;
@@ -177,6 +182,7 @@ function TransactionListRow({
         categoryLabel={categoryLabel}
         lendingTitle={lending?.title ?? null}
         lendingDetail={lending?.detail ?? null}
+        cardDestination={cardDestination}
         onPress={onPress}
         showReviewBadge={showReviewBadge}
         variant={variant}

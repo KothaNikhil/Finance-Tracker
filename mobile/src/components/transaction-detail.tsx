@@ -7,6 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { CardCreditEditor, CardPaymentDestinationEditor } from '@/components/card-activity-detail';
+import { FeedbackBanner } from '@/components/feedback-banner';
 import { IconButton } from '@/components/icon-button';
 import { ThemedText } from '@/components/themed-text';
 import { ViewOnlyHint } from '@/components/view-only-hint';
@@ -16,6 +18,15 @@ import {
 } from '@/components/transaction-counting-actions';
 import { Opacity, Radius, Spacing, TouchTarget } from '@/constants/theme';
 import { TextRole } from '@/constants/typography';
+import {
+  activityDirection,
+  canSetCardPaymentDestination,
+  cardActivityLabel,
+  cardCreditLabel,
+  cardPaymentDestinationLabel,
+  type cardActivityOptions,
+  type CardCreditLabel,
+} from '@/core/analytics/card-activity';
 import type { ImportRow, TransactionRow } from '@/core/db/schema';
 import { formatINR } from '@/core/domain/money';
 import { firstText } from '@/core/domain/text';
@@ -35,7 +46,7 @@ interface DetailField {
 const DIRECTION = {
   out: { sign: '−', color: 'spend', label: 'Money out', detail: 'Outgoing' },
   in: { sign: '+', color: 'income', label: 'Money in', detail: 'Incoming' },
-  self: { sign: '⇄', color: 'review', label: 'Between own accounts', detail: 'Self-transfer' },
+  self: { sign: '⇄', color: 'review', label: 'Self-transfer', detail: 'Self-transfer' },
 } as const;
 
 const KIND_LABEL: Record<string, string> = {
@@ -83,17 +94,19 @@ export interface TransactionDetailProps {
   /** Import batch that produced this row, retained as read-only statement provenance. */
   provenance: ImportRow | null;
   moneyLent: MoneyLentSummary | null;
-  cardBillLinked: boolean;
-  cardBillLabel: string | null;
-  cardSpendCount: number;
-  cardBillSuggestion: string | null;
-  hasCardStatements: boolean;
+  linkedStatement: ImportRow | null;
+  onOpenLinkedStatement: () => void;
+  cards: ReturnType<typeof cardActivityOptions>;
+  cardOptionsUnavailable?: boolean;
+  savingCard?: boolean;
   onClose: () => void;
   onChangeCategory: () => void;
   onRemoveCategory: () => void;
   onAccept?: () => void;
   onManageMoneyLent: () => void;
-  onManageCardBill: () => void;
+  onSetCardCreditLabel: (label: CardCreditLabel) => void;
+  onSetCardPaymentDestination: (key: string | null) => void;
+  onRetryCards: () => void;
   onSaveNote?: (note: string, recategorize: boolean) => void;
   onRecategorize?: () => void;
   onSetRefund: (isRefund: boolean) => void;
@@ -110,17 +123,19 @@ export function TransactionDetail({
   lendingTitle = null,
   provenance,
   moneyLent,
-  cardBillLinked,
-  cardBillLabel,
-  cardSpendCount,
-  cardBillSuggestion,
-  hasCardStatements,
+  linkedStatement,
+  onOpenLinkedStatement,
+  cards,
+  cardOptionsUnavailable = false,
+  savingCard = false,
   onClose,
   onChangeCategory,
   onRemoveCategory,
   onAccept,
   onManageMoneyLent,
-  onManageCardBill,
+  onSetCardCreditLabel,
+  onSetCardPaymentDestination,
+  onRetryCards,
   onSaveNote,
   onRecategorize,
   onSetRefund,
@@ -155,9 +170,20 @@ export function TransactionDetail({
   const noteEditorOpen = editingNote && !viewOnly;
   const canEditNote = onSaveNote != null && !viewOnly;
 
-  const dir = DIRECTION[txn.direction as keyof typeof DIRECTION] ?? DIRECTION.out;
-  const title = transactionTitle(txn, lendingTitle);
-  const categoryText = categoryLabel ?? (txn.direction === 'self' ? 'Not categorized (transfer)' : 'Uncategorized');
+  const direction = activityDirection(txn);
+  const dir = DIRECTION[direction];
+  const cardKind = cardActivityLabel(txn);
+  const creditLabel = cardCreditLabel(txn);
+  const fixedCardTransfer = direction === 'self' && (
+    txn.source === 'cc' || txn.transferRole === 'cc_payment_received' ||
+    txn.transferRole === 'cc_payment' || txn.linkedImportId != null
+  );
+  const destination = cardPaymentDestinationLabel(txn.cardPaymentDestination, cards);
+  const canEditDestination = canSetCardPaymentDestination(txn) &&
+    (cards.length > 0 || txn.cardPaymentDestination != null || cardOptionsUnavailable);
+  const canManageMoneyLent = !fixedCardTransfer && creditLabel == null && txn.cardPaymentDestination == null;
+  const title = transactionTitle(txn, lendingTitle, cardKind);
+  const categoryText = categoryLabel ?? (direction === 'self' ? 'Not categorized (transfer)' : 'Uncategorized');
   const category = splitCategoryLabel(categoryText);
   const categoryStatus = txn.needsReview
     ? 'Needs review'
@@ -168,7 +194,7 @@ export function TransactionDetail({
         : 'Not categorized';
   const categoryStatusColor = txn.needsReview ? theme.review : theme.textSecondary;
   const metaLine = [
-    dir.label,
+    cardKind ?? dir.label,
     formatDisplayDate(txn.isoDate),
     txn.time ? formatDisplayTime(txn.time) : null,
   ]
@@ -229,7 +255,7 @@ export function TransactionDetail({
   }
 
   const counterpartyLabel =
-    txn.direction === 'in' ? 'Received from' : txn.direction === 'out' ? 'Paid to' : 'Counterparty';
+    direction === 'in' ? 'Received from' : direction === 'out' ? 'Paid to' : 'Counterparty';
   const transactionFields: DetailField[] = [
     { label: 'Direction', value: dir.detail },
     { label: 'Amount', value: `${dir.sign}${formatINR(txn.paise)}` },
@@ -240,7 +266,8 @@ export function TransactionDetail({
       ? [{ label: counterpartyLabel, value: txn.counterpartyName, span: 'full' as const }]
       : []),
     ...(txn.counterpartyVpa ? [{ label: 'UPI ID', value: txn.counterpartyVpa, span: 'full' as const }] : []),
-    ...(txn.accountName ? [{ label: 'Account', value: txn.accountName, span: 'full' as const }] : []),
+    ...(txn.accountName ? [{ label: destination ? 'From' : 'Account', value: txn.accountName, span: 'full' as const }] : []),
+    ...(destination ? [{ label: 'To', value: destination, span: 'full' as const }] : []),
     { label: 'Category', value: categoryText, span: 'full' as const },
     ...(paymentModeName ? [{ label: 'Payment mode', value: `${paymentModeName} · Display only` }] : []),
     ...(personName ? [{ label: 'For', value: `${personName} · Display only` }] : []),
@@ -296,7 +323,7 @@ export function TransactionDetail({
         <View style={styles.header}>
           <View style={styles.titleRow}>
             <View style={[styles.titleBadge, { backgroundColor: theme.accentMuted }]}>
-              <SymbolView name={transactionIcon(txn)} size={15} tintColor={theme.accent} />
+              <SymbolView name={transactionIcon(direction, cardKind != null)} size={15} tintColor={theme.accent} />
             </View>
             <ThemedText type="heading" numberOfLines={1} style={styles.grow}>
               {title}
@@ -360,6 +387,44 @@ export function TransactionDetail({
         >
           {tab === 'overview' ? (
             <>
+              {creditLabel ? (
+                <Section title="Label this credit">
+                  <CardCreditEditor
+                    key={txn.id}
+                    label={creditLabel}
+                    viewOnly={viewOnly}
+                    saving={savingCard}
+                    onSave={onSetCardCreditLabel}
+                  />
+                </Section>
+              ) : null}
+
+              {destination && txn.accountName ? (
+                <DetailList fields={[{ label: 'From', value: txn.accountName, span: 'full' }]} />
+              ) : null}
+              {canEditDestination ? (
+                <Section title="Destination card">
+                  <CardPaymentDestinationEditor
+                    key={txn.id}
+                    destination={txn.cardPaymentDestination}
+                    cards={cards}
+                    viewOnly={viewOnly}
+                    saving={savingCard}
+                    unavailable={cardOptionsUnavailable}
+                    onRetry={onRetryCards}
+                    onChange={onSetCardPaymentDestination}
+                  />
+                </Section>
+              ) : destination ? (
+                <DetailList fields={[{ label: 'To', value: destination, span: 'full' }]} />
+              ) : null}
+
+              {cardKind && txn.rawDetails ? (
+                <Section title="Statement description">
+                  <ThemedText type="small" selectable>{txn.rawDetails}</ThemedText>
+                </Section>
+              ) : null}
+
               <Section title="Category">
                 <View>
                   <View style={styles.categoryRow}>
@@ -446,26 +511,27 @@ export function TransactionDetail({
                 </View>
               </Section>
 
-              <Section title="How it’s counted">
-                <TransactionCountingActions
-                  direction={txn.direction}
-                  isRefund={txn.isRefund}
-                  moneyLent={moneyLent}
-                  cardBillLinked={cardBillLinked}
-                  cardBillLabel={
-                    cardBillLinked && cardSpendCount > 0
-                      ? `${cardBillLabel ?? 'card statement'} · ${cardSpendCount} item${cardSpendCount === 1 ? '' : 's'}`
-                      : cardBillLabel
-                  }
-                  cardBillSuggestion={cardBillSuggestion}
-                  hasCardStatements={hasCardStatements}
-                  onSetSelfTransfer={onSetSelfTransfer}
-                  onSetRefund={onSetRefund}
-                  onManageMoneyLent={onManageMoneyLent}
-                  onManageCardBill={onManageCardBill}
-                  disabled={viewOnly}
-                />
-              </Section>
+              {!creditLabel ? (
+                <Section title="How it’s counted">
+                  {fixedCardTransfer ? (
+                    <FeedbackBanner
+                      wrap
+                      title="Excluded from spent, received and net spent"
+                      message="This payment moves money between your own accounts."
+                    />
+                  ) : (
+                    <TransactionCountingActions
+                      direction={direction}
+                      isRefund={txn.isRefund}
+                      moneyLent={moneyLent}
+                      onSetSelfTransfer={onSetSelfTransfer}
+                      onSetRefund={onSetRefund}
+                      onManageMoneyLent={canManageMoneyLent ? onManageMoneyLent : undefined}
+                      disabled={viewOnly || savingCard}
+                    />
+                  )}
+                </Section>
+              ) : null}
 
               {noteEditorOpen || noteRows.length > 0 ? (
                 <Section title="Notes">
@@ -609,35 +675,19 @@ export function TransactionDetail({
                 </View>
               </Section>
 
-              {cardBillLinked && cardBillLabel ? (
-                <Section title="Card bill">
-                  <Card padding="none" tone="accent">
-                    <Pressable
-                      onPress={onManageCardBill}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Open linked card bill ${cardBillLabel}`}
-                      style={({ pressed }) => [styles.linkRow, { opacity: pressed ? Opacity.pressed : 1 }]}
-                    >
-                      <View style={styles.grow}>
-                        <ThemedText type={TextRole.rowTitle} numberOfLines={1}>
-                          {cardBillLabel}
-                        </ThemedText>
-                        <ThemedText type={TextRole.rowSecondary} themeColor="textSecondary">
-                          {cardSpendCount} statement item{cardSpendCount === 1 ? '' : 's'} · Bill payment
-                          excluded; purchases remain expenses.
-                        </ThemedText>
-                      </View>
-                      <SymbolView
-                        name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-                        size={15}
-                        tintColor={theme.accent}
-                      />
-                    </Pressable>
-                  </Card>
+              {txn.linkedImportId != null ? (
+                <Section title="Previously linked card statement">
+                  <ThemedText type="small">
+                    {linkedStatement?.sourceLabel.trim() || `Import batch #${txn.linkedImportId}`}
+                  </ThemedText>
+                  <ThemedText type="caption" themeColor="textSecondary">
+                    This existing link is kept for reference. New payments do not need a statement link.
+                  </ThemedText>
+                  <Button label="View linked statement" size="small" onPress={onOpenLinkedStatement} />
                 </Section>
               ) : null}
 
-              {moneyLent ? (
+              {moneyLent && canManageMoneyLent ? (
                 <Section title="Money Lent">
                   <Card padding="none" tone="accent">
                     <Pressable
@@ -909,19 +959,19 @@ function DetailCell({ field }: { field: DetailField }) {
   );
 }
 
-function transactionTitle(txn: TransactionRow, lendingTitle: string | null): string {
-  if (txn.direction === 'self' && !txn.counterpartyName) return 'Transfer to own account';
+function transactionTitle(txn: TransactionRow, lendingTitle: string | null, cardKind: string | null): string {
+  if (!cardKind && txn.direction === 'self' && !txn.counterpartyName) return 'Transfer to own account';
   return firstText(txn.counterpartyName, txn.rawDetails, lendingTitle) ?? 'Transaction';
 }
 
-function transactionIcon(txn: TransactionRow): SymbolName {
-  if (txn.linkedImportId != null || txn.transferRole === 'cc_payment') {
+function transactionIcon(direction: string, isCard: boolean): SymbolName {
+  if (isCard) {
     return { ios: 'creditcard', android: 'credit_card', web: 'credit_card' };
   }
-  if (txn.direction === 'self') {
+  if (direction === 'self') {
     return { ios: 'arrow.left.arrow.right', android: 'swap_horiz', web: 'swap_horiz' };
   }
-  if (txn.direction === 'in') {
+  if (direction === 'in') {
     return { ios: 'arrow.down.left', android: 'south_west', web: 'south_west' };
   }
   return { ios: 'arrow.up.right', android: 'north_east', web: 'north_east' };

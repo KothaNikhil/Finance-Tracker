@@ -30,6 +30,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Opacity, Radius, Spacing, TouchTarget } from '@/constants/theme';
 import { TextRole } from '@/constants/typography';
 import { isEmptyFilter, MONTH_LABELS, type MonthKey, type TxnFilter } from '@/core/analytics';
+import { cardPaymentDestinationLabel, type cardActivityOptions } from '@/core/analytics/card-activity';
 import { formatINR, type Direction } from '@/core/domain/money';
 import { useTheme } from '@/hooks/use-theme';
 import { useTransactionCount } from '@/hooks/use-transactions';
@@ -65,6 +66,7 @@ export interface ReportsFiltersProps {
   categories: FilterCategory[];
   /** Distinct funding-account names present in the data. */
   accounts: string[];
+  cards?: ReturnType<typeof cardActivityOptions>;
   people: { id: number; name: string }[];
   /**
    * The committed free-text search. Folded into the match count so the preview matches what Activity
@@ -85,6 +87,7 @@ type OpenRow =
   | 'direction'
   | 'refund'
   | 'account'
+  | 'card'
   | 'person'
   | 'amount';
 
@@ -100,6 +103,7 @@ const slopFor = (height: number) => {
 const ROW_SLOP = slopFor(ROW_HEIGHT);
 const CELL_SLOP = { ...slopFor(MONTH_CELL_HEIGHT), left: Spacing.half, right: Spacing.half };
 const OPTION_SLOP = slopFor(OPTION_HEIGHT);
+const ALL_ACCOUNTS = 'All accounts';
 
 const DIRECTIONS: { value: Direction | 'any'; label: string }[] = [
   { value: 'any', label: 'Any' },
@@ -148,6 +152,7 @@ export function ReportsFilters({
   months,
   categories,
   accounts,
+  cards = [],
   people,
   search,
   onApply,
@@ -207,6 +212,7 @@ export function ReportsFilters({
         ? 'No sub-category'
         : (activeCat?.subcategories.find((s) => s.id === draft.subcategoryId)?.name ?? 'Sub-category');
   const accountValue = draft.account ?? 'Any';
+  const cardValue = draft.card ? (cardPaymentDestinationLabel(draft.card.key, cards) ?? 'Credit card') : ALL_ACCOUNTS;
   const personValue =
     draft.personId === undefined
       ? 'Any'
@@ -474,6 +480,38 @@ export function ReportsFilters({
           </ListSection>
 
           <ListSection title="WHERE AND WHO">
+            {cards.length > 0 || draft.card ? (
+              <FilterRow
+                label="Credit card"
+                value={cardValue}
+                active={draft.card != null}
+                expanded={open === 'card'}
+                onToggle={() => toggle('card')}
+                onClear={() => set({ card: undefined })}
+              >
+                <OptionList
+                  name="Credit card"
+                  options={[
+                    { value: '', label: ALL_ACCOUNTS },
+                    ...cards.map((card) => ({ value: card.key, label: card.label })),
+                  ]}
+                  selected={draft.card?.key ?? ''}
+                  onSelect={(key) => {
+                    const card = cards.find((option) => option.key === key);
+                    set(card ? {
+                      account: undefined,
+                      card: {
+                        key: card.key,
+                        statementAccounts: card.statementAccounts,
+                        includePayments: draft.card?.includePayments ?? true,
+                      },
+                    } : { card: undefined });
+                    setOpen(null);
+                  }}
+                />
+              </FilterRow>
+            ) : null}
+
             <FilterRow
               label="Account"
               value={accountValue}
@@ -487,7 +525,7 @@ export function ReportsFilters({
                 options={accountOptions}
                 selected={draft.account ?? 'any'}
                 onSelect={(v) => {
-                  set({ account: v === 'any' ? undefined : v });
+                  set(v === 'any' ? { account: undefined } : { account: v, card: undefined });
                   setOpen(null);
                 }}
               />
