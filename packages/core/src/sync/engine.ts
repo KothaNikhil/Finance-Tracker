@@ -1,3 +1,5 @@
+import { assertSupportedSchemaVersion, sqliteFileSchemaVersion } from '../db/migrations';
+
 export interface LiveDatabaseFile {
   id: string;
   name: string;
@@ -139,7 +141,10 @@ export class DriveSyncEngine {
     const hasDailySnapshot = snapshots.some((file) => file.name.startsWith(dailyName));
     if (options.manualSnapshot || options.force || !hasDailySnapshot) {
       const suffix = options.manualSnapshot || options.force ? stamp(now) : dailyName.slice(-8);
-      await this.drive.createSnapshot(`${SNAPSHOT_PREFIX}${suffix}.db`, await this.drive.download(current.id));
+      const replaced = await this.drive.download(current.id);
+      // "Keep this copy" must not overwrite a file written by a newer app.
+      assertSupportedSchemaVersion(sqliteFileSchemaVersion(replaced));
+      await this.drive.createSnapshot(`${SNAPSHOT_PREFIX}${suffix}.db`, replaced);
     }
 
     let saved: LiveDatabaseFile;

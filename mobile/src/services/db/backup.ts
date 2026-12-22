@@ -10,6 +10,7 @@
 import { deserializeDatabaseAsync } from 'expo-sqlite';
 
 import { BACKUP_TABLES, hasRequiredTables } from '@/core/backup';
+import { assertSupportedSchemaVersion } from '@/core/db/migrations';
 import { getSqlite } from './database';
 import { setDataUpdatedAt } from './repository';
 
@@ -36,6 +37,10 @@ export async function restoreFromBytes(
     if (!hasRequiredTables(tables)) {
       throw new Error('This file isn’t a Finance Tracker backup.');
     }
+    // Copying only the columns this build knows would silently drop whatever a newer app added.
+    assertSupportedSchemaVersion(
+      src.getAllSync<{ user_version: number }>('PRAGMA user_version')[0]?.user_version ?? 0,
+    );
 
     // Copy every backup table PRESENT in the source (a newer table like `loans` may be absent from an
     // older backup — that's fine, it just stays empty). Pull all rows first so a read error can't

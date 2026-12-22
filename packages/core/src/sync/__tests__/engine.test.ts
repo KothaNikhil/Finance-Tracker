@@ -5,6 +5,7 @@ import {
   type LiveDatabaseFile,
   type SnapshotFile,
 } from '../engine';
+import { CURRENT_SCHEMA_VERSION, UnsupportedSchemaVersionError } from '../../db/migrations';
 
 function fakeDrive(): DriveSyncPort & {
   live: LiveDatabaseFile | null;
@@ -73,6 +74,13 @@ function fakeDrive(): DriveSyncPort & {
       state.bytesById.delete(fileId);
     },
   };
+}
+
+/** Only the SQLite header field the engine reads: `user_version`, big-endian at byte 60. */
+function databaseBytes(version: number): Uint8Array {
+  const bytes = new Uint8Array(100);
+  new DataView(bytes.buffer).setUint32(60, version);
+  return bytes;
 }
 
 describe('DriveSyncEngine', () => {
@@ -160,4 +168,39 @@ describe('DriveSyncEngine', () => {
     expect(ids).not.toContain('old-del');
     expect(ids.filter((id) => id !== 'del').length).toBe(30);
   });
+
+  it.each([
+    ['an explicit overwrite', { force: true }],
+    ['a normal save of the expected revision', {}],
+  ])('never replaces a database from a newer app: %s', async (_name, over) => {
+    const drive = fakeDrive();
+    const newer = databaseBytes(CURRENT_SCHEMA_VERSION + 1);
+    const live = await drive.createLive(newer);
+
+    await expect(new DriveSyncEngine(drive).save(databaseBytes(CURRENT_SCHEMA_VERSION), {
+      expectedFileId: live.id,
+      expectedRevisionId: live.revisionId,
+      ...over,
+    })).rejects.toThrow(UnsupportedSchemaVersionError);
+
+    expect(drive.updates).toBe(0);
+    expect(drive.snapshotsCreated).toBe(0);
+    expect(drive.bytesById.get(live.id)).toBe(newer);
+  });
+
+  it.each([CURRENT_SCHEMA_VERSION - 1, CURRENT_SCHEMA_VERSION])(
+    'still replaces a database at version %i',
+    async (version) => {
+      const drive = fakeDrive();
+      const live = await drive.createLive(databaseBytes(version));
+
+      const result = await new DriveSyncEngine(drive).save(databaseBytes(CURRENT_SCHEMA_VERSION), {
+        expectedFileId: live.id,
+        expectedRevisionId: live.revisionId,
+      });
+
+      expect(result.kind).toBe('saved');
+      expect(drive.updates).toBe(1);
+    },
+  );
 });
