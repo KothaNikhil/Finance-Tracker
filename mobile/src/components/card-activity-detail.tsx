@@ -18,15 +18,22 @@ import {
 const CREDIT_OPTIONS = CARD_CREDIT_LABELS.map((label) => ({ value: label, label }));
 const UNKNOWN_CARD = 'Unknown card';
 
+const CARD_CREDIT_COUNTING_HELP =
+  'All three labels lower net spending in the same way. You don’t need to choose a purchase.';
+const LOAN_LINKED_CREDIT_HELP =
+  'This credit is part of a loan, so the loan decides how much of it counts. The label does not change totals.';
+
 export function CardCreditEditor({
   label,
   viewOnly,
   saving,
+  loanLinked,
   onSave,
 }: {
   label: CardCreditLabel;
   viewOnly: boolean;
   saving: boolean;
+  loanLinked: boolean;
   onSave: (label: CardCreditLabel) => void;
 }) {
   const [draft, setDraft] = useState<{ saved: CardCreditLabel; next: CardCreditLabel } | null>(null);
@@ -44,7 +51,7 @@ export function CardCreditEditor({
         disabled={viewOnly || saving}
       />
       <ThemedText type="small" themeColor="textSecondary">
-        All three labels lower net spending in the same way. You don’t need to choose a purchase.
+        {loanLinked ? LOAN_LINKED_CREDIT_HELP : CARD_CREDIT_COUNTING_HELP}
       </ThemedText>
       {viewOnly ? null : (
         <View style={styles.chips}>

@@ -25,6 +25,8 @@ export interface MoneyLentSummary {
 export interface CountingVisibilityInput {
   direction: string;
   canManageMoneyLent?: boolean;
+  /** Card credits are labelled elsewhere, so only the loan control applies to them. */
+  loanOnly?: boolean;
 }
 
 /**
@@ -34,9 +36,10 @@ export interface CountingVisibilityInput {
 export function visibleCountingActions({
   direction,
   canManageMoneyLent = true,
+  loanOnly = false,
 }: CountingVisibilityInput): CountingActionId[] {
-  const actions: CountingActionId[] = ['self'];
-  if (direction === 'in') actions.push('refund');
+  const actions: CountingActionId[] = loanOnly ? [] : ['self'];
+  if (!loanOnly && direction === 'in') actions.push('refund');
   if (canManageMoneyLent) actions.push('moneyLent');
   return actions;
 }
@@ -48,6 +51,7 @@ export interface TransactionCountingActionsProps {
   onSetSelfTransfer: (isSelf: boolean) => void;
   onSetRefund: (isRefund: boolean) => void;
   onManageMoneyLent?: () => void;
+  loanOnly?: boolean;
   /** View only: the chips can't change how the row is counted (linked status rows still open). */
   disabled?: boolean;
 }
@@ -120,10 +124,12 @@ export function TransactionCountingActions({
   onSetSelfTransfer,
   onSetRefund,
   onManageMoneyLent,
+  loanOnly = false,
   disabled = false,
 }: TransactionCountingActionsProps) {
   const isSelf = direction === 'self';
-  const visible = visibleCountingActions({ direction, canManageMoneyLent: onManageMoneyLent != null });
+  const visible = visibleCountingActions({ direction, canManageMoneyLent: onManageMoneyLent != null, loanOnly });
+  const fullyExcludedByLoan = moneyLent != null && moneyLent.excluded && (moneyLent.countablePaise ?? 0) === 0;
 
   const isSelected = (id: CountingActionId) =>
     id === 'self'
@@ -169,7 +175,7 @@ export function TransactionCountingActions({
         />
       ) : null}
 
-      {!isSelf && direction === 'in' && isRefund ? (
+      {!loanOnly && !isSelf && direction === 'in' && isRefund && !fullyExcludedByLoan ? (
         <FeedbackBanner
           wrap
           tone="success"

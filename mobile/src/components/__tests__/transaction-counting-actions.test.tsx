@@ -99,6 +99,35 @@ describe('transaction counting controls', () => {
     expect(outgoing.queryByRole('button', { name: 'Card bill' })).toBeNull();
   });
 
+  it('offers only the loan control for a card credit', async () => {
+    expect(visibleCountingActions({ direction: 'in', loanOnly: true })).toEqual(['moneyLent']);
+    expect(visibleCountingActions({ direction: 'in', loanOnly: true, canManageMoneyLent: false })).toEqual([]);
+
+    const screen = await render(
+      <TransactionCountingActions direction="in" isRefund loanOnly moneyLent={null} {...callbacks()} />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Money Lent' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Refund|Self-transfer/ })).toBeNull();
+    expect(screen.queryByText('Offsets spending')).toBeNull();
+  });
+
+  it.each([
+    [0, false],
+    [2_500, true],
+  ])('claims a loan refund offsets spending only when some of it counts (%i paise)', async (countablePaise, offsets) => {
+    const screen = await render(
+      <TransactionCountingActions
+        direction="in"
+        isRefund
+        moneyLent={{ label: 'One loan', detailLines: [], excluded: true, countablePaise }}
+        {...callbacks()}
+      />,
+    );
+
+    expect(screen.queryByText('Offsets spending') != null).toBe(offsets);
+  });
+
   it('explains selected exclusions and reopens the loan manager', async () => {
     const actions = callbacks();
     const screen = await render(

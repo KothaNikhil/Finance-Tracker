@@ -181,7 +181,7 @@ export function TransactionDetail({
   const destination = cardPaymentDestinationLabel(txn.cardPaymentDestination, cards);
   const canEditDestination = canSetCardPaymentDestination(txn) &&
     (cards.length > 0 || txn.cardPaymentDestination != null || cardOptionsUnavailable);
-  const canManageMoneyLent = !fixedCardTransfer && creditLabel == null && txn.cardPaymentDestination == null;
+  const canManageMoneyLent = !fixedCardTransfer && txn.cardPaymentDestination == null;
   const title = transactionTitle(txn, lendingTitle, cardKind);
   const categoryText = categoryLabel ?? (direction === 'self' ? 'Not categorized (transfer)' : 'Uncategorized');
   const category = splitCategoryLabel(categoryText);
@@ -394,7 +394,23 @@ export function TransactionDetail({
                     label={creditLabel}
                     viewOnly={viewOnly}
                     saving={savingCard}
+                    loanLinked={moneyLent != null}
                     onSave={onSetCardCreditLabel}
+                  />
+                </Section>
+              ) : null}
+
+              {creditLabel && canManageMoneyLent ? (
+                <Section title="Money Lent">
+                  <TransactionCountingActions
+                    loanOnly
+                    direction={direction}
+                    isRefund={txn.isRefund}
+                    moneyLent={moneyLent}
+                    onSetSelfTransfer={onSetSelfTransfer}
+                    onSetRefund={onSetRefund}
+                    onManageMoneyLent={onManageMoneyLent}
+                    disabled={viewOnly || savingCard}
                   />
                 </Section>
               ) : null}

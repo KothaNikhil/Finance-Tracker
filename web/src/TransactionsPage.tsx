@@ -1273,14 +1273,16 @@ function TransactionDetail({
             )}
           </div>
 
-          {creditLabel ? <div className="dp-section">
+          {creditLabel && <div className="dp-section">
             <fieldset className="act-card-credit col gap-2" disabled={readOnly}>
               <legend className="t-small-em">Label this credit</legend>
               {CARD_CREDIT_LABELS.map((label) => <label key={label} className="card card--subtle row gap-2">
                 <input type="radio" name={`card-credit-${txn.id}`} checked={(draftCredit ?? creditLabel) === label} onChange={() => setDraftCredit(label)} />
                 <span className="col gap-0"><span className="t-label">{label}</span><span className="t-caption muted">{CARD_CREDIT_HELP[label]}</span></span>
               </label>)}
-              <p className="t-caption muted">All three choices reduce net spending in the same way. You don’t need to choose a purchase.</p>
+              <p className="t-caption muted">{lent
+                ? 'This credit is part of a loan, so the loan decides how much of it counts. The label does not change totals.'
+                : 'All three choices reduce net spending in the same way. You don’t need to choose a purchase.'}</p>
               <div className="dl"><div className="dl__row"><span className="dl__k">Statement description</span><span className="dl__v">{txn.rawDetails || '—'}</span></div></div>
               <div className="row gap-2">
                 <button type="button" className="btn btn--sm btn--primary" {...ro} disabled={readOnly || draftCredit == null || draftCredit === creditLabel} onClick={() => run(() => {
@@ -1291,9 +1293,11 @@ function TransactionDetail({
                 {draftCredit && <button type="button" className="btn btn--sm" {...ro} onClick={() => setDraftCredit(null)}>Cancel</button>}
               </div>
             </fieldset>
-          </div> : <div className="dp-section"><span className="t-overline muted">HOW IT’S COUNTED</span>
+          </div>}
+
+          <div className="dp-section"><span className="t-overline muted">{creditLabel ? 'MONEY LENT' : 'HOW IT’S COUNTED'}</span>
             <div className="toggle-chips">
-              {chips.map((chip) => (
+              {chips.filter((chip) => !creditLabel || chip.key === 'lent').map((chip) => (
                 <button type="button" key={chip.key} className={`tchip${chip.on ? ' is-on' : ''}`} aria-pressed={chip.on} disabled={chip.disabled || readOnly} aria-disabled={readOnly || undefined} title={readOnly ? VIEW_ONLY_HINT : undefined} onClick={chip.toggle}>
                   <Icon name={chip.on ? 'check' : chip.icon} />{chip.label}
                 </button>
@@ -1392,7 +1396,7 @@ function TransactionDetail({
                 </div>
               </div>
             )}
-          </div>}
+          </div>
 
           <div className="dp-section"><div className="row row--between"><span className="t-overline muted">NOTES</span></div>
             {editingNote ? (
