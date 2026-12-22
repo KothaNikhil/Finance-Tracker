@@ -22,6 +22,7 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 | `└ domain/`, `categorize/`, `analytics/`, `lending/`, `export/` | Money and dates, rules, totals, loans, Excel |
 | `web/src/` | Website: Vite, React 19, React Router, sql.js (database in memory). One `*Page.tsx` and `.css` per page |
 | `web/e2e/` | Playwright tests and the fake Google Drive |
+| `test-copy/` | Throwaway copy of the website for testing on a phone. See its `README.md` |
 | `mobile/src/` | Expo SDK 57 app. `app/` screens, `components/`, `services/` (SQLite, Drive, auth) |
 | `ui-mocks/`, `docs/design/` | Approved designs. `web/src/styles.css` is ported from `ui-mocks/` |
 
@@ -43,6 +44,7 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 | Build the website | `npm run build:web` (output `web/dist`) |
 | Preview the build | `cd web && npx vite preview` |
 | End-to-end tests | `npm run test:e2e --workspace web` |
+| Temporary test link for a phone | `npm run test:link` (output `test-site/`, not committed) |
 
 - First e2e run: `cd web && npx playwright install chromium`.
 - CI (`ci.yml`) runs typecheck, lint, all tests and the web build on every PR and push to `main`.
@@ -93,6 +95,8 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 **Website storage**
 - Do not save financial data in the browser. It lives in memory only. `localStorage` is fine for
   display settings such as the theme.
+- The one exception is `test-copy/`, which keeps test data in the browser and is never deployed. Its
+  `test-shim.js` imitates sign-in and Drive: update it when either changes in `web/`.
 - Do not put secrets in `web/`. The Supabase key and Google client ID there are public by design.
 - If you add a service that receives user data, update `web/public/privacy.html`.
 - Keep the `google-site-verification` tag in `web/index.html`. Google uses it to confirm ownership.
