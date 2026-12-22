@@ -1,0 +1,1 @@
+const o=[];let t=null,e=Date.now();function i(n){const s=`+${String(Date.now()-e).padStart(5," ")}ms  ${n}`;o.push(s),o.length>60&&o.shift(),console.log("[ccimport]",s),t==null||t([...o])}function r(){o.length=0,e=Date.now(),t==null||t([])}function c(){return[...o]}function g(n){return t=n,n([...o]),()=>{t===n&&(t=null)}}export{c as g,i,r,g as s};
