@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import initSqlJs, { type Database as SqlJsDatabase } from 'sql.js';
 import { drizzle } from 'drizzle-orm/sql-js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as XLSX from 'xlsx';
 import * as schema from '@finance-tracker/core/db/schema';
 import { configureDatabaseProvider, isBulkWriteActive, ReadOnlyError, setReadOnly } from '@finance-tracker/core/db/runtime';
 import type { FinanceDatabase } from '@finance-tracker/core/db/runtime';
@@ -22,6 +23,7 @@ import { dryRunImportPreview } from '@finance-tracker/core/import/pipeline';
 import type { NormalizedTxn } from '@finance-tracker/core/import/types';
 import { seedDatabase } from '@finance-tracker/core/db/seed-database';
 import { imports, loanAllocations, loans, people, transactions } from '@finance-tracker/core/db/schema';
+import { buildExportBytes } from './export-workbook';
 
 const NOW = '2026-01-02T10:00:00.000Z';
 let raw: SqlJsDatabase;
@@ -134,6 +136,12 @@ describe('card activity without bill linking', () => {
       ));
       expect(periodTotalsQuery(db, filter).get()).toMatchObject({
         spentPaise: 200_000, receivedPaise: 0, refundPaise: 50_000,
+      });
+      const { bytes } = buildExportBytes(filter, 'Card activity');
+      const workbook = XLSX.read(bytes, { type: 'array' });
+      expect(XLSX.utils.sheet_to_json(workbook.Sheets.Summary)).toContainEqual({
+        Month: 'Total', 'Spent (₹)': 2000, 'Received (₹)': 0,
+        'Refunds (₹)': 500, 'Net spent (₹)': 1500, Transactions: 2,
       });
     }
 

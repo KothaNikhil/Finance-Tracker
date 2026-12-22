@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { Link } from 'react-router-dom';
 import { eq, inArray } from 'drizzle-orm';
 import { dryRunImportPreview, runImport, type ImportPreview, type ImportPreviewRow } from '@finance-tracker/core/import/pipeline';
+import { canSetImportCardPayment, classifyImportCardPayment, setImportCardPayment } from '@finance-tracker/core/import/card-payments';
+import { activityDirection, cardActivityLabel, cardPaymentDestinationLabel } from '@finance-tracker/core/analytics/card-activity';
 import { IMPORT_ADAPTERS, IMPORT_FORMATS } from '@finance-tracker/core/import/formats';
 import { isEncryptedWorkbook, decryptWorkbook, WrongPasswordError } from '@finance-tracker/core/import/decrypt';
 import { isEncryptedPdf, pdfFileKey } from '@finance-tracker/core/import/pdf/decrypt-pdf';
@@ -21,7 +23,6 @@ import {
   setTransactionCategory,
   type ImportBatchProgress,
 } from '@finance-tracker/core/db/repository';
-import { cardStatementsQuery } from '@finance-tracker/core/db/queries/cards';
 import { imports, transactions } from '@finance-tracker/core/db/schema';
 import { getDb, isBulkWriteActive, subscribeBulkWrite } from '@finance-tracker/core/db/runtime';
 import { ilog, resetImportLog } from '@finance-tracker/core/import/import-log';
@@ -89,6 +90,17 @@ type DetailTarget = { kind: 'saved'; txnId: number; key: string } | { kind: 'pre
 
 const PAGE_SIZE = 100;
 const UNSUPPORTED_COPY = 'Not a supported statement. Export it from your bank as .xlsx and drop it again.';
+const activityFields = {
+  direction: transactions.direction,
+  source: transactions.source,
+  originalDirection: transactions.originalDirection,
+  transferRole: transactions.transferRole,
+  linkedImportId: transactions.linkedImportId,
+  isRefund: transactions.isRefund,
+  cardCreditLabel: transactions.cardCreditLabel,
+  cardPaymentDestination: transactions.cardPaymentDestination,
+};
+type SavedActivity = Pick<typeof transactions.$inferSelect, keyof typeof activityFields>;
 
 function isPdf(bytes: Uint8Array): boolean {
   return bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
@@ -122,7 +134,22 @@ function calculatePreviews(files: ImportFile[]): ImportFile[] {
 }
 
 function signedPaise(txn: NormalizedTxn): number {
-  return txn.direction === 'out' ? -txn.paise : txn.paise;
+  return txn.direction === 'out' || txn.originalDirection === 'out' ? -txn.paise : txn.paise;
+}
+
+function withPaymentOverride(txn: NormalizedTxn, overrides: ReadonlyMap<string, boolean>): NormalizedTxn {
+  const isPayment = overrides.get(txn.dedupeKey);
+  return isPayment == null ? txn : setImportCardPayment(txn, isPayment);
+}
+
+function importActivityLabel(txn: SavedActivity | NormalizedTxn): string | null {
+  return cardActivityLabel(txn) ?? (activityDirection(txn) === 'self' ? 'Self-transfer' : null);
+}
+
+function importActivityCaption(txn: SavedActivity | NormalizedTxn, accountName: string | null): string | null {
+  const label = importActivityLabel(txn);
+  const destination = activityDirection(txn) === 'self' ? cardPaymentDestinationLabel(txn.cardPaymentDestination) : null;
+  return destination ? `${label} · ${accountName || 'Unknown account'} → ${destination}` : label;
 }
 
 function payeeOf(txn: NormalizedTxn): string {
@@ -214,6 +241,7 @@ export function ImportPage() {
   const [saved, setSaved] = useState<SavedResult | null>(null);
   const [notice, setNotice] = useState<{ title: string; body: string } | null>(null);
   const [choices, setChoices] = useState<Record<string, CategoryChoice>>({});
+  const [paymentOverrides, setPaymentOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set());
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [detail, setDetail] = useState<DetailTarget | null>(null);
@@ -232,9 +260,9 @@ export function ImportPage() {
   const newRows = useMemo<PreviewEntry[]>(() => {
     const learned = getLearnedRules();
     return previewFiles.flatMap((item) => item.preview
-      ? dryRunImportPreview(item.preview, index, learned).rows.map((row) => ({ item, row }))
+      ? dryRunImportPreview({ newTxns: item.preview.newTxns.map((txn) => withPaymentOverride(txn, paymentOverrides)) }, index, learned).rows.map((row) => ({ item, row }))
       : []).sort((a, b) => (b.row.txn.isoDate + (b.row.txn.time ?? '')).localeCompare(a.row.txn.isoDate + (a.row.txn.time ?? '')));
-  }, [previewFiles, index]);
+  }, [previewFiles, index, paymentOverrides]);
 
   const duplicateRows = useMemo(
     () => previewFiles.flatMap((item) => (item.preview?.duplicates ?? []).map((txn) => ({ item, txn })))
@@ -244,7 +272,7 @@ export function ImportPage() {
 
   /** Where each duplicate already lives (import batch + its saved category). */
   const duplicateInfo = useMemo(() => {
-    const info = new Map<string, { id: number; importId: number | null; categoryId: number | null; subcategoryId: number | null }>();
+    const info = new Map<string, SavedActivity & { id: number; importId: number | null; categoryId: number | null; subcategoryId: number | null }>();
     const keys = [...new Set(duplicateRows.map(({ txn }) => txn.dedupeKey))];
     for (let start = 0; start < keys.length; start += 500) {
       const chunk = keys.slice(start, start + 500);
@@ -254,37 +282,16 @@ export function ImportPage() {
         importId: transactions.importId,
         categoryId: transactions.categoryId,
         subcategoryId: transactions.subcategoryId,
+        ...activityFields,
       }).from(transactions).where(inArray(transactions.dedupeKey, chunk)).all();
       for (const row of rows) info.set(row.dedupeKey, row);
     }
     return info;
   }, [db, duplicateRows, revision]);
 
-  /** Card statements in this import whose bill was paid, plus new bank payments that settle a stored card bill. */
-  const cardMatches = useMemo(() => {
-    const perFile = new Map<string, number>();
-    let total = 0;
-    const storedDue = new Set(cardStatementsQuery(db).all().map((row) => row.totalDuePaise).filter((value): value is number => value != null && value > 0));
-    for (const { row } of newRows) {
-      if (row.txn.direction === 'out' && row.txn.source !== 'cc' && storedDue.has(row.txn.paise)) total += 1;
-    }
-    for (const item of previewFiles) {
-      const due = item.cardMeta?.totalDuePaise;
-      if (!item.preview || due == null || due <= 0) continue;
-      const inDb = db.select({ id: transactions.id }).from(transactions)
-        .where(eq(transactions.paise, due)).all().length > 0;
-      const inImport = newRows.some(({ item: other, row }) => other.id !== item.id && row.txn.direction === 'out' && row.txn.paise === due);
-      if (inDb || inImport) {
-        perFile.set(item.id, 1);
-        total += 1;
-      }
-    }
-    return { perFile, total };
-  }, [db, newRows, previewFiles, revision]);
-
   /** After saving, a row is a real transaction that can be edited (or deleted) elsewhere, so read it back. */
   const savedInfo = useMemo(() => {
-    const info = new Map<string, { id: number; categoryId: number | null; subcategoryId: number | null; needsReview: boolean }>();
+    const info = new Map<string, SavedActivity & { id: number; categoryId: number | null; subcategoryId: number | null; needsReview: boolean }>();
     const keys = newRows.filter(({ item }) => item.status === 'saved').map(({ row }) => row.txn.dedupeKey);
     for (let start = 0; start < keys.length; start += 500) {
       const rows = db.select({
@@ -293,11 +300,14 @@ export function ImportPage() {
         categoryId: transactions.categoryId,
         subcategoryId: transactions.subcategoryId,
         needsReview: transactions.needsReview,
+        ...activityFields,
       }).from(transactions).where(inArray(transactions.dedupeKey, keys.slice(start, start + 500))).all();
       for (const row of rows) info.set(row.dedupeKey, row);
     }
     return info;
   }, [db, newRows, revision]);
+  const displayTxn = ({ item, row }: PreviewEntry) => item.status === 'saved' ? savedInfo.get(row.txn.dedupeKey) ?? row.txn : row.txn;
+  const duplicateTxn = (txn: NormalizedTxn) => duplicateInfo.get(txn.dedupeKey) ?? classifyImportCardPayment(withPaymentOverride(txn, paymentOverrides));
   const isDeleted = ({ item, row }: PreviewEntry) => item.status === 'saved' && !savedInfo.has(row.txn.dedupeKey);
   const entryCategory = ({ item, row }: PreviewEntry) => {
     const stored = item.status === 'saved' ? savedInfo.get(row.txn.dedupeKey) : undefined;
@@ -317,6 +327,7 @@ export function ImportPage() {
   const totalToSave = pendingRows.length;
   const reviewCount = includedRows.filter(needsCategory).length;
   const totalDuplicates = duplicateRows.length;
+  const selfTransferCount = includedRows.filter((entry) => !isDeleted(entry) && activityDirection(displayTxn(entry)) === 'self').length;
   const readyFiles = previewFiles.filter((item) => item.status === 'ready' || item.status === 'saved');
   const allDuplicateFiles = readyFiles.filter((item) => item.preview && item.preview.newTxns.length === 0 && item.preview.duplicates.length > 0);
   const waitingCount = previewFiles.filter((item) => item.status === 'reading' || item.status === 'locked').length;
@@ -393,6 +404,7 @@ export function ImportPage() {
     setNotice(null);
     setError('');
     resetView();
+    if (files.every((item) => item.status === 'saved')) setPaymentOverrides(new Map());
     const additions: ImportFile[] = incoming.map((file) => ({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       file,
@@ -530,7 +542,7 @@ export function ImportPage() {
       const ready = fresh.filter((item) => item.preview && item.status === 'ready');
       const batch = ready.map((item) => ({
         sourceLabel: item.file.name,
-        txns: item.preview!.newTxns.filter((txn) => isIncluded(txn.dedupeKey)),
+        txns: item.preview!.newTxns.filter((txn) => isIncluded(txn.dedupeKey)).map((txn) => withPaymentOverride(txn, paymentOverrides)),
         cardMeta: item.cardMeta ?? null,
       }));
       const added = await saveImportBatch(batch, { onProgress: setSaveProgress, pause: yieldToBrowser });
@@ -544,8 +556,8 @@ export function ImportPage() {
         if (txnId != null) setTransactionCategory(txnId, choice.categoryId, choice.subcategoryId);
       }
       const learned = getLearnedRules();
-      const review = ready.reduce((sum, item) => sum + dryRunImportPreview(item.preview!, index, learned).rows.filter((row) =>
-        savedKeys.has(row.txn.dedupeKey) && row.needsReview && choices[row.txn.dedupeKey] == null,
+      const review = batch.reduce((sum, file) => sum + dryRunImportPreview({ newTxns: file.txns }, index, learned).rows.filter((row) =>
+        row.needsReview && choices[row.txn.dedupeKey] == null,
       ).length, 0);
       setSaved({ importId, added, files: batch.filter((file) => file.txns.length > 0).length, review, updated: reconciled.updated, flagged: reconciled.flagged });
       const savedFiles = new Map(ready.map((item) => [item.id, item]));
@@ -729,7 +741,6 @@ export function ImportPage() {
                 {previewFiles.map((item) => <FileRow
                   key={item.id}
                   item={item}
-                  cardMatches={cardMatches.perFile.get(item.id) ?? 0}
                   onRemove={removeFile}
                   onUnlock={unlockFile}
                 />)}
@@ -759,18 +770,20 @@ export function ImportPage() {
                       ? duplicateRows.slice(0, limit).map(({ item, txn }, position) => {
                         const known = duplicateInfo.get(txn.dedupeKey);
                         const display = known ? categoryDisplay(index, known.categoryId, known.subcategoryId) : null;
+                        const activity = duplicateTxn(txn);
                         const amount = signedPaise(txn);
                         return <tr className={`t-row dup${detail?.key === txn.dedupeKey ? ' is-active' : ''}`} key={`${item.id}-${position}`}
                           {...(known ? rowProps(() => openDuplicate(txn.dedupeKey), `${payeeOf(txn)}: open details`) : {})}>
                           <td className="c-check"><span className="cb" aria-hidden="true"><Icon name="check" /></span></td>
                           <td className="t-small muted">{shortDate(txn.isoDate)}</td>
                           <td><div className="col gap-0" style={{ minWidth: 0 }}><span className="t-label truncate">{payeeOf(txn)}</span>
-                            <span className="t-caption muted">{known ? `Already imported${known.importId != null ? ` · #${known.importId}` : ''}` : 'Repeated in this import'}</span></div></td>
+                            <span className="t-caption muted">{known ? `Already imported${known.importId != null ? ` · #${known.importId}` : ''}` : 'Repeated in this import'}</span>
+                            {importActivityLabel(activity) && <span className="t-caption muted">{importActivityCaption(activity, txn.accountName)}</span>}</div></td>
                           <td>{display
                             ? <span className="cat-pill"><span className="em">{display.emoji}</span><span>{display.label}</span></span>
                             : <span className="cat-pill"><span className="em">🏷️</span><span>Uncategorised</span></span>}</td>
                           <td className="t-small muted hide-tablet hide-with-panel">{fileSourceLabel(item)}</td>
-                          <td className={`num t-small-em${amount > 0 && txn.direction === 'in' ? ' c-income' : ''}`}>{formatInr(amount, { sign: txn.direction === 'in' })}</td>
+                          <td className={`num t-small-em${activityDirection(activity) === 'in' ? ' c-income' : ''}`}>{formatInr(amount, { sign: txn.direction === 'in' })}</td>
                         </tr>;
                       })
                       : visibleRows.slice(0, limit).map((entry) => {
@@ -778,13 +791,15 @@ export function ImportPage() {
                         const key = row.txn.dedupeKey;
                         const on = isIncluded(key);
                         const amount = signedPaise(row.txn);
+                        const activity = displayTxn(entry);
+                        const caption = !isDeleted(entry) && importActivityCaption(activity, row.txn.accountName);
                         return <tr className={`t-row${detail?.key === key ? ' is-active' : ''}`} key={`${item.id}-${key}`} {...(isDeleted(entry) ? {} : rowProps(() => openEntry(entry), `${payeeOf(row.txn)}: open details`))}>
                           <td className="c-check"><button type="button" className={`cb${on ? ' is-on' : ''}`} role="checkbox" aria-checked={on} aria-label={`Include ${payeeOf(row.txn)}`} disabled={item.status === 'saved'} onClick={() => toggleRow(key)}><Icon name="check" /></button></td>
                           <td className="t-small muted">{shortDate(row.txn.isoDate)}</td>
-                          <td><div className="col gap-0" style={{ minWidth: 0 }}><span className="t-label truncate">{payeeOf(row.txn)}</span></div></td>
+                          <td><div className="col gap-0" style={{ minWidth: 0 }}><span className="t-label truncate">{payeeOf(row.txn)}</span>{caption && <span className="t-caption muted">{caption}</span>}</div></td>
                           <td>{renderPill(entry)}</td>
                           <td className="t-small muted hide-tablet hide-with-panel">{fileSourceLabel(item)}</td>
-                          <td className={`num t-small-em${row.txn.direction === 'in' ? ' c-income' : ''}`}>{formatInr(amount, { sign: row.txn.direction === 'in' })}</td>
+                          <td className={`num t-small-em${activityDirection(activity) === 'in' ? ' c-income' : ''}`}>{formatInr(amount, { sign: row.txn.direction === 'in' })}</td>
                         </tr>;
                       })}
                     {totalForTab === 0 && <tr><td colSpan={6} className="t-small muted" style={{ textAlign: 'center' }}>
@@ -799,11 +814,12 @@ export function ImportPage() {
                   ? duplicateRows.slice(0, limit).map(({ item, txn }, position) => {
                     const known = duplicateInfo.get(txn.dedupeKey);
                     const display = known ? categoryDisplay(index, known.categoryId, known.subcategoryId) : null;
+                    const activity = duplicateTxn(txn);
                     return <div className="mrow" style={{ opacity: 0.55 }} key={`${item.id}-${position}`} role={known ? 'button' : undefined}
                       {...(known ? rowProps(() => openDuplicate(txn.dedupeKey), `${payeeOf(txn)}: open details`) : {})}>
                       <span className="mrow__glyph" aria-hidden="true">{display?.emoji ?? '🏷️'}</span>
-                      <div className="mrow__left"><span className="t-label">{payeeOf(txn)}</span><span className="t-caption muted">{display?.label ?? 'Already imported'} · {shortDate(txn.isoDate)}</span></div>
-                      <div className="mrow__right"><span className={`t-small-em${txn.direction === 'in' ? ' c-income' : ''}`}>{formatInr(signedPaise(txn), { sign: txn.direction === 'in' })}</span><span className="t-caption muted">{fileSourceLabel(item)}</span></div>
+                      <div className="mrow__left"><span className="t-label">{payeeOf(txn)}</span><span className="t-caption muted">{importActivityCaption(activity, txn.accountName) ?? display?.label ?? 'Already imported'} · {shortDate(txn.isoDate)}</span></div>
+                      <div className="mrow__right"><span className={`t-small-em${activityDirection(activity) === 'in' ? ' c-income' : ''}`}>{formatInr(signedPaise(txn), { sign: txn.direction === 'in' })}</span><span className="t-caption muted">{fileSourceLabel(item)}</span></div>
                     </div>;
                   })
                   : visibleRows.slice(0, limit).map((entry) => {
@@ -812,6 +828,8 @@ export function ImportPage() {
                     const deleted = isDeleted(entry);
                     const display = entryCategory(entry);
                     const review = needsCategory(entry);
+                    const activity = displayTxn(entry);
+                    const caption = deleted ? 'Deleted' : importActivityCaption(activity, row.txn.accountName) ?? (review ? 'Pick a category' : display?.label.split(' · ')[0] ?? 'Uncategorised');
                     return <div
                       className={`mrow${isIncluded(key) ? '' : ' is-muted'}`}
                       style={isIncluded(key) ? undefined : { opacity: 0.55 }}
@@ -821,8 +839,8 @@ export function ImportPage() {
                     >
                       <span className="mrow__glyph" aria-hidden="true">{review ? '❔' : display?.emoji ?? '🏷️'}</span>
                       <div className="mrow__left"><span className="t-label">{payeeOf(row.txn)}</span>
-                        <span className={`t-caption ${review ? 'c-review' : 'muted'}`}>{deleted ? 'Deleted' : review ? 'Pick a category' : display?.label.split(' · ')[0] ?? 'Uncategorised'} · {shortDate(row.txn.isoDate)}</span></div>
-                      <div className="mrow__right"><span className={`t-small-em${row.txn.direction === 'in' ? ' c-income' : ''}`}>{formatInr(signedPaise(row.txn), { sign: row.txn.direction === 'in' })}</span><span className="t-caption muted">{fileSourceLabel(item)}</span></div>
+                        <span className={`t-caption ${review ? 'c-review' : 'muted'}`}>{caption} · {shortDate(row.txn.isoDate)}</span></div>
+                      <div className="mrow__right"><span className={`t-small-em${activityDirection(activity) === 'in' ? ' c-income' : ''}`}>{formatInr(signedPaise(row.txn), { sign: row.txn.direction === 'in' })}</span><span className="t-caption muted">{fileSourceLabel(item)}</span></div>
                     </div>;
                   })}
                 {totalForTab === 0 && <div className="t-small muted" style={{ textAlign: 'center', padding: 'var(--sp-3) 0' }}>
@@ -840,10 +858,10 @@ export function ImportPage() {
               <div className="sum__row"><span className="t-small"><Icon name="add_circle" className="c-income" />New transactions</span><span className="t-small-em tabular">{includedRows.length}</span></div>
               <div className="sum__row"><span className="t-small"><Icon name="flag" className="c-review" />Need a category</span><span className="t-small-em tabular">{reviewCount}</span></div>
               <div className="sum__row"><span className="t-small"><Icon name="content_copy" className="muted" />Already imported</span><span className="t-small-em tabular">{totalDuplicates} · skipped</span></div>
-              <div className="sum__row"><span className="t-small"><Icon name="link" className="muted" />Card bills matched</span><span className="t-small-em tabular">{cardMatches.total}</span></div>
+              {selfTransferCount > 0 && <div className="sum__row"><span className="t-small"><Icon name="swap_horiz" className="muted" />Self-transfers</span><span className="t-small-em tabular">{selfTransferCount}</span></div>}
               <div style={{ borderTop: 'var(--hairline) solid var(--border)' }} />
-              <div className="sum__row"><span className="t-small muted">Money out</span><span className="t-small-em tabular c-spend">{formatInr(totalDebit)}</span></div>
-              <div className="sum__row"><span className="t-small muted">Money in</span><span className="t-small-em tabular c-income">{formatInr(totalCredit)}</span></div>
+              <div className="sum__row"><span className="t-small muted">Statement debits</span><span className="t-small-em tabular c-spend">{formatInr(totalDebit)}</span></div>
+              <div className="sum__row"><span className="t-small muted">Statement credits</span><span className="t-small-em tabular c-income">{formatInr(totalCredit)}</span></div>
               <div className="sum__row"><span className="t-small muted">Date range</span><span className="t-small-em">{dateRange(allDates, true)}</span></div>
               {isSaved
                 ? <button type="button" className="btn btn--block" onClick={openChooser}><Icon name="add" />Import more files</button>
@@ -893,6 +911,12 @@ export function ImportPage() {
           chosen={choices[previewEntry.row.txn.dedupeKey] != null}
           review={needsCategory(previewEntry)}
           included={isIncluded(previewEntry.row.txn.dedupeKey)}
+          paymentEditingDisabled={readOnly || saving}
+          onPaymentChange={(isPayment) => {
+            if (readOnly || saving) return;
+            const key = previewEntry.row.txn.dedupeKey;
+            setPaymentOverrides((current) => new Map(current).set(key, isPayment));
+          }}
           onToggleIncluded={() => toggleRow(previewEntry.row.txn.dedupeKey)}
           onPick={(anchor) => setPicker({ key: previewEntry.row.txn.dedupeKey, anchor })}
         />}
@@ -950,35 +974,49 @@ function time12(time: string | null): string {
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-/** Read-only view of a statement row before it is saved, laid out like the Activity detail panel. */
-function PreviewDetail({ entry, sourceLabel, display, chosen, review, included, onToggleIncluded, onPick }: {
+/** Review a statement row before it is saved, using the same layout as Activity. */
+function PreviewDetail({ entry, sourceLabel, display, chosen, review, included, paymentEditingDisabled, onPaymentChange, onToggleIncluded, onPick }: {
   entry: PreviewEntry;
   sourceLabel: string;
   display: { emoji: string; label: string } | null;
   chosen: boolean;
   review: boolean;
   included: boolean;
+  paymentEditingDisabled: boolean;
+  onPaymentChange: (isPayment: boolean) => void;
   onToggleIncluded: () => void;
   onPick: (anchor: DOMRect) => void;
 }) {
   const { item, row } = entry;
   const txn = row.txn;
-  const out = txn.direction === 'out';
-  const isSelf = txn.direction === 'self';
+  const direction = activityDirection(txn);
+  const out = txn.direction === 'out' || txn.originalDirection === 'out';
+  const isSelf = direction === 'self';
   const amount = signedPaise(txn);
   const payee = payeeOf(txn);
   const canEdit = item.status !== 'saved';
+  const canCorrectPayment = canEdit && canSetImportCardPayment(txn);
+  const destination = cardPaymentDestinationLabel(txn.cardPaymentDestination);
   return <>
     <div className="dp-head">
       <div className="dp-title">
-        <span className="dp-badge" style={{ background: `var(--${out ? 'spend' : 'income'}-muted)`, color: `var(--${out ? 'spend' : 'income'})` }}><Icon name={isSelf ? 'swap_horiz' : out ? 'north_east' : 'south_west'} /></span>
+        <span className={`dp-badge${isSelf ? ' act-transfer-badge' : ''}`} style={isSelf ? undefined : { background: `var(--${out ? 'spend' : 'income'}-muted)`, color: `var(--${out ? 'spend' : 'income'})` }}><Icon name={isSelf ? 'swap_horiz' : out ? 'north_east' : 'south_west'} /></span>
         <span className="t-heading grow truncate">{payee}</span>
-        <span className={`dp-amount${txn.direction === 'in' ? ' c-income' : ''}`}>{formatInr(amount, { sign: true })}</span>
+        <span className={`dp-amount${direction === 'in' ? ' c-income' : ''}`}>{formatInr(amount, { sign: true })}</span>
       </div>
-      <span className="t-small muted">{isSelf ? 'Self-transfer' : out ? 'Money out' : 'Money in'} · {longDate(txn.isoDate)}{txn.time ? ` · ${time12(txn.time)}` : ''}</span>
+      <span className="t-small muted">{importActivityLabel(txn) ?? (out ? 'Money out' : 'Money in')} · {longDate(txn.isoDate)}{txn.time ? ` · ${time12(txn.time)}` : ''}</span>
     </div>
 
-    <div className="banner banner--wrap"><Icon name="info" /><div className="banner__copy t-small">This row isn’t saved yet. After you save the import, it opens like any transaction in Activity, with notes, people, loans and card bills.</div></div>
+    <div className="banner banner--wrap"><Icon name="info" /><div className="banner__copy t-small">This row isn’t saved yet. After you save the import, you can open it in Activity.</div></div>
+
+    {canCorrectPayment && <div className="dp-section">
+      <label className="row gap-2 t-label"><input type="checkbox" checked={isSelf} disabled={paymentEditingDisabled} onChange={(event) => onPaymentChange(event.target.checked)} />Mark as self-transfer</label>
+      <span className="t-caption muted">Use this if you paid your credit card from this account. Self-transfers don’t count as spending or income.</span>
+      {isSelf && <div className="dl">
+        <div className="dl__row"><span className="dl__k">From</span><span className="dl__v">{txn.accountName || '—'}</span></div>
+        <div className="dl__row"><span className="dl__k">To</span><span className="dl__v">{destination ?? 'Unknown card'}</span></div>
+      </div>}
+    </div>}
 
     <div className="dp-section"><span className="t-overline muted">CATEGORY</span>
       <div className={`dp-cat${review ? ' dp-cat--review' : ''}`}>
@@ -1020,9 +1058,8 @@ function PreviewDetail({ entry, sourceLabel, display, chosen, review, included, 
   </>;
 }
 
-function FileRow({ item, cardMatches, onRemove, onUnlock }: {
+function FileRow({ item, onRemove, onUnlock }: {
   item: ImportFile;
-  cardMatches: number;
   onRemove: (id: string) => void;
   onUnlock: (item: ImportFile, password: string) => void;
 }) {
@@ -1084,7 +1121,6 @@ function FileRow({ item, cardMatches, onRemove, onUnlock }: {
       parts.push(`${newCount} transaction${newCount === 1 ? '' : 's'}`);
       if (newCount > 0 && !item.cardMeta) parts.push(dateRange((preview?.newTxns ?? []).map((txn) => txn.isoDate), false));
       if (dupCount > 0) parts.push(`${dupCount} duplicate${dupCount === 1 ? '' : 's'}`);
-      if (cardMatches > 0) parts.push(`${cardMatches} card bill${cardMatches === 1 ? '' : 's'} matched`);
       if (preview && preview.errors.length > 0) parts.push(`${preview.errors.length} row${preview.errors.length === 1 ? '' : 's'} skipped`);
       sub = parts.join(' · ');
       right = item.status === 'saved'

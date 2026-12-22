@@ -1,13 +1,14 @@
-import { countablePaise } from '@finance-tracker/core/analytics/analytics';
+import { activityDirection, cardActivityLabel } from '@finance-tracker/core/analytics/card-activity';
 import type { TxnFilter } from '@finance-tracker/core/analytics/filter';
 import { loanAllocations, loans, type TransactionRow } from '@finance-tracker/core/db/schema';
 import { getCategoryIndex, getLists } from '@finance-tracker/core/db/repository';
 import { selectFilteredTxns } from '@finance-tracker/core/db/queries/transactions';
-import { isTransferRole, ROLE_META, type LoanPart } from '@finance-tracker/core/lending/roles';
+import { isTransferRole, ROLE_META } from '@finance-tracker/core/lending/roles';
 import { buildFilteredWorkbook } from '@finance-tracker/core/export/build-workbook';
 import type { ExportTxn, SheetModel, WorkbookModel } from '@finance-tracker/core/export/types';
 import { getDb } from '@finance-tracker/core/db/runtime';
 import * as XLSX from 'xlsx';
+import { countableActivityPaise, groupActivityLoanSlices } from './activity-totals';
 
 const MONEY_FORMAT = '"₹"#,##0.00';
 
@@ -42,7 +43,7 @@ function workbookBytes(model: WorkbookModel): Uint8Array {
   return new Uint8Array(XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
 }
 
-export function buildExportBytes(filter: TxnFilter = {}, name = 'Finance-Tracker'): { bytes: Uint8Array; fileName: string } {
+export function buildExportBytes(selection: TxnFilter | TransactionRow[] = {}, name = 'Finance-Tracker'): { bytes: Uint8Array; fileName: string } {
   const db = getDb();
   const index = getCategoryIndex();
   const lists = getLists();
@@ -56,15 +57,10 @@ export function buildExportBytes(filter: TxnFilter = {}, name = 'Finance-Tracker
     loan.id,
     { name: loan.name, personName: personNames.get(loan.personId) ?? '' },
   ]));
-  const allocationsByTxn = new Map<number, { part: LoanPart | null; paise: number }[]>();
+  const allocations = db.select().from(loanAllocations).all();
+  const allocationsByTxn = groupActivityLoanSlices(allocations);
   const splitLoanLabels = new Map<number, string[]>();
-  for (const item of db.select().from(loanAllocations).all()) {
-    const part: LoanPart | null = item.part === 'principal' || item.part === 'repayment' || item.part === 'interest'
-      ? item.part
-      : null;
-    const slices = allocationsByTxn.get(item.txnId) ?? [];
-    slices.push({ part, paise: item.paise });
-    allocationsByTxn.set(item.txnId, slices);
+  for (const item of allocations) {
     const loan = loanRefs.get(item.loanId);
     if (loan) {
       const labels = splitLoanLabels.get(item.txnId) ?? [];
@@ -74,7 +70,8 @@ export function buildExportBytes(filter: TxnFilter = {}, name = 'Finance-Tracker
     }
   }
 
-  const rows: ExportTxn[] = selectFilteredTxns(db, filter).map((row: TransactionRow) => {
+  const selected = Array.isArray(selection) ? selection : selectFilteredTxns(db, selection);
+  const rows: ExportTxn[] = selected.map((row) => {
     const transferRole = isTransferRole(row.transferRole) ? row.transferRole : null;
     const person = row.personId == null ? '' : personNames.get(row.personId) ?? '';
     const loan = row.loanId == null ? null : loanRefs.get(row.loanId);
@@ -87,21 +84,9 @@ export function buildExportBytes(filter: TxnFilter = {}, name = 'Finance-Tracker
       isoDate: row.isoDate,
       time: row.time ?? '',
       paise: row.paise,
-      countablePaise: countablePaise({
-        isoDate: row.isoDate,
-        paise: row.paise,
-        direction: row.direction as 'in' | 'out' | 'self',
-        isRefund: row.isRefund,
-        categoryId: row.categoryId,
-        subcategoryId: row.subcategoryId,
-        counterpartyName: row.counterpartyName,
-        counterpartyVpa: row.counterpartyVpa,
-        accountName: row.accountName,
-        personId: row.personId,
-        transferRole,
-        loanAllocations: allocationsByTxn.get(row.id),
-      }),
-      direction: row.direction as 'in' | 'out' | 'self',
+      countablePaise: countableActivityPaise(row, allocationsByTxn.get(row.id)),
+      direction: activityDirection(row),
+      activityLabel: cardActivityLabel(row) ?? undefined,
       isRefund: row.isRefund,
       counterparty: display,
       categoryName: row.categoryId == null ? '' : index.byId.get(row.categoryId)?.name ?? '',
@@ -117,8 +102,8 @@ export function buildExportBytes(filter: TxnFilter = {}, name = 'Finance-Tracker
   return { bytes: workbookBytes(buildFilteredWorkbook(rows, fileName)), fileName };
 }
 
-export function downloadExport(filter: TxnFilter = {}, name = 'Finance-Tracker'): string {
-  const { bytes, fileName } = buildExportBytes(filter, name);
+export function downloadExport(selection: TxnFilter | TransactionRow[] = {}, name = 'Finance-Tracker'): string {
+  const { bytes, fileName } = buildExportBytes(selection, name);
   const url = URL.createObjectURL(new Blob([bytes.slice().buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   }));

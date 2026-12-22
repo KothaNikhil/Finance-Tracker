@@ -25,8 +25,9 @@ import {
   deleteTransaction,
   detachTransactionFromLoan,
   getAllTransactions,
-  linkTxnToCardStatement,
   recategorizeTransaction,
+  setCardCreditLabel,
+  setCardPaymentDestination,
   setTransactionCategory,
   setTransactionNote,
   setTransactionPaymentMode,
@@ -34,14 +35,25 @@ import {
   setTransactionRefund,
   setTransactionSelfTransfer,
   splitTransactionAcrossLoans,
-  unlinkCardStatement,
 } from '@finance-tracker/core/db/repository';
-import { cardStatementsQuery, matchingCardStatementsQuery } from '@finance-tracker/core/db/queries/cards';
+import { cardAccountNamesQuery } from '@finance-tracker/core/db/queries/cards';
 import { loansQuery } from '@finance-tracker/core/db/queries/lending';
 import { categories, imports, loanAllocations, paymentModes, people, subcategories, type TransactionRow } from '@finance-tracker/core/db/schema';
 import { defaultLoanFlow, isTransferRole, LOAN_FLOWS, loanFlowError, loanFlowLabel, loanFlowOf, loanPartForFlow, loanPartOf, ROLE_META, type LoanFlow, type LoanKind, type LoanPart } from '@finance-tracker/core/lending/roles';
-import { monthKeyOf, type TxnFilter } from '@finance-tracker/core/analytics/filter';
+import {
+  activityDirection,
+  canSetCardPaymentDestination,
+  CARD_CREDIT_LABELS,
+  cardActivityLabel,
+  cardActivityOptions,
+  cardCreditLabel,
+  cardPaymentDestinationLabel,
+  matchesCardActivity,
+  type CardActivityScope,
+  type CardCreditLabel,
+} from '@finance-tracker/core/analytics/card-activity';
 import { getDb } from '@finance-tracker/core/db/runtime';
+import { countableActivityPaise, groupActivityLoanSlices } from './activity-totals';
 import { inr, PHONE_MEDIA, useDatabaseRevision, useMediaQuery } from './feature-utils';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
 import { useModalFocus } from './focus';
@@ -65,9 +77,39 @@ type ListItem =
   | { type: 'group'; key: string; label: string; count: number; spent: number }
   | { type: 'row'; key: string; txn: TransactionRow };
 
-const FILTER_KEYS = ['review', 'category', 'subcategory', 'account', 'person', 'direction', 'from', 'to', 'min', 'max'];
+const FILTER_KEYS = ['review', 'category', 'subcategory', 'account', 'card', 'cardView', 'person', 'direction', 'from', 'to', 'min', 'max'];
 const DIRECTION_LABELS: Record<Direction, string> = { out: 'Money out', in: 'Money in', self: 'Self-transfers' };
 const COLUMNS_KEY = 'finance-tracker.activity.columns';
+const CARD_VIEW_LABELS = { related: 'All related activity', statement: 'Card statement only' } as const;
+const CARD_CREDIT_HELP: Record<CardCreditLabel, string> = {
+  Received: 'Leave it as a card credit if you aren’t sure.',
+  Refund: 'Money returned by the merchant.',
+  Cashback: 'A reward or rebate credited to your card.',
+};
+type CardOption = ReturnType<typeof cardActivityOptions>[number];
+
+function cardOptionsFor(db: ReturnType<typeof getDb>): CardOption[] {
+  return cardActivityOptions(cardAccountNamesQuery(db).all().map(({ accountName }) => accountName));
+}
+
+function nonCardTransferRole(txn: TransactionRow) {
+  const role = txn.transferRole;
+  return isTransferRole(role) && role !== 'cc_payment' && role !== 'cc_payment_received' ? role : null;
+}
+
+function legacyCardAccounts(rows: TransactionRow[]): Map<number, string> {
+  const accounts = new Map<number, string>();
+  for (const txn of rows) {
+    if (txn.source === 'cc' && txn.importId != null && txn.accountName) accounts.set(txn.importId, txn.accountName);
+  }
+  return accounts;
+}
+
+function paymentDestination(txn: TransactionRow, cards: CardOption[], legacyAccounts: Map<number, string>): string | null {
+  if (activityDirection(txn) !== 'self') return null;
+  if (txn.cardPaymentDestination) return cardPaymentDestinationLabel(txn.cardPaymentDestination, cards);
+  return txn.linkedImportId == null ? null : legacyAccounts.get(txn.linkedImportId) ?? null;
+}
 
 /* ---------------- Small helpers ---------------- */
 
@@ -86,16 +128,9 @@ function isOutgoing(txn: TransactionRow): boolean {
 function signedPaise(txn: TransactionRow): number {
   return isOutgoing(txn) ? -txn.paise : txn.paise;
 }
-function isCardBill(txn: TransactionRow): boolean {
-  return txn.linkedImportId != null || txn.transferRole === 'cc_payment';
-}
 function amountClass(txn: TransactionRow): string {
-  if (txn.direction === 'in') return 'c-income';
-  if (txn.direction === 'self' || isCardBill(txn)) return '';
-  return 'c-spend';
-}
-function countsAsSpend(txn: TransactionRow): boolean {
-  return txn.direction === 'out' && !isCardBill(txn);
+  const direction = activityDirection(txn);
+  return direction === 'out' ? 'c-spend' : direction === 'in' ? 'c-income' : '';
 }
 function payeeOf(txn: TransactionRow): string {
   return txn.counterpartyName || txn.rawDetails || (isTransferRole(txn.transferRole) ? ROLE_META[txn.transferRole].label : '') || 'Transaction';
@@ -288,9 +323,12 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   const paymentModeRows = useMemo(() => db.select().from(paymentModes).where(eq(paymentModes.isArchived, false)).orderBy(asc(paymentModes.sortOrder), asc(paymentModes.id)).all(), [db, revision]);
   const peopleRows = useMemo(() => db.select().from(people).where(eq(people.isArchived, false)).orderBy(asc(people.sortOrder), asc(people.id)).all(), [db, revision]);
   const importRows = useMemo(() => new Map(db.select().from(imports).all().map((row) => [row.id, row])), [db, revision]);
-  const loanLinkedIds = useMemo(() => new Set(db.select({ txnId: loanAllocations.txnId }).from(loanAllocations).all().map((row) => row.txnId)), [db, revision]);
+  const loanSlices = useMemo(() => groupActivityLoanSlices(db.select({
+    txnId: loanAllocations.txnId, part: loanAllocations.part, paise: loanAllocations.paise,
+  }).from(loanAllocations).all()), [db, revision]);
   const loans = useMemo(() => loansQuery(db).all(), [db, revision]);
-  const statements = useMemo(() => cardStatementsQuery(db).all(), [db, revision]);
+  const cardOptions = useMemo(() => cardOptionsFor(db), [db, revision]);
+  const legacyAccounts = useMemo(() => legacyCardAccounts(rows), [rows]);
   const categoryMap = useMemo(() => new Map(categoryRows.map((item) => [item.id, item])), [categoryRows]);
   const subMap = useMemo(() => new Map(subRows.map((item) => [item.id, item])), [subRows]);
   const personMap = useMemo(() => new Map(peopleRows.map((item) => [item.id, item.name])), [peopleRows]);
@@ -300,6 +338,12 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   const catFilter = listParam(params.get('category'));
   const subFilter = listParam(params.get('subcategory')).map(Number);
   const accountFilter = params.get('account') ?? '';
+  const cardKey = params.get('card') ?? '';
+  const cardOption = cardOptions.find((card) => card.key === cardKey);
+  const includePayments = params.get('cardView') !== 'statement';
+  const cardScope = useMemo<CardActivityScope | null>(() => cardOption
+    ? { key: cardOption.key, statementAccounts: cardOption.statementAccounts, includePayments }
+    : null, [cardOption, includePayments]);
   const personFilter = params.get('person') ?? '';
   const directionParam = params.get('direction');
   const direction: Direction | '' = directionParam === 'in' || directionParam === 'out' || directionParam === 'self' ? directionParam : '';
@@ -334,9 +378,12 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
     const maxPaise = rupeesToPaise(maxParam);
     return rows.filter((txn) => {
       if (reviewOnly && !txn.needsReview) return false;
-      if (accountFilter && txn.accountName !== accountFilter) return false;
+      if (cardScope) {
+        const legacyAccount = txn.linkedImportId == null ? undefined : legacyAccounts.get(txn.linkedImportId);
+        if (!matchesCardActivity(txn, cardScope, legacyAccount)) return false;
+      } else if (accountFilter && txn.accountName !== accountFilter) return false;
       if (personFilter && (personFilter === 'unset' ? txn.personId != null : txn.personId !== Number(personFilter))) return false;
-      if (direction && txn.direction !== direction) return false;
+      if (direction && activityDirection(txn) !== direction) return false;
       if (from && txn.isoDate < from) return false;
       if (to && txn.isoDate > to) return false;
       if (minPaise != null && txn.paise < minPaise) return false;
@@ -347,7 +394,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
       }
       return true;
     });
-  }, [rows, reviewOnly, accountFilter, personFilter, direction, from, to, minParam, maxParam, term]);
+  }, [rows, reviewOnly, accountFilter, cardScope, legacyAccounts, personFilter, direction, from, to, minParam, maxParam, term]);
   const matchesCategory = useCallback((txn: TransactionRow, cats: string[], subs: number[]) => {
     if (!cats.length && !subs.length) return true;
     if (txn.categoryId == null) return cats.includes('uncategorized');
@@ -357,16 +404,8 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   const subKey = subFilter.join(',');
   const filtered = useMemo(() => base.filter((txn) => matchesCategory(txn, catFilter, subFilter)), [base, catKey, subKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const summary = useMemo(() => {
+  const { summary, items } = useMemo(() => {
     let spent = 0; let received = 0; let refunds = 0;
-    for (const txn of filtered) {
-      if (countsAsSpend(txn)) spent += txn.paise;
-      if (txn.direction === 'in') { received += txn.paise; if (txn.isRefund) refunds += txn.paise; }
-    }
-    return { spent, received, net: spent - refunds };
-  }, [filtered]);
-
-  const items = useMemo(() => {
     const out: ListItem[] = [];
     let group: Extract<ListItem, { type: 'group' }> | null = null;
     for (const txn of filtered) {
@@ -376,11 +415,23 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
         out.push(group);
       }
       group.count += 1;
-      if (countsAsSpend(txn)) group.spent += txn.paise;
+      const direction = activityDirection(txn);
+      const amount = countableActivityPaise(txn, loanSlices.get(txn.id));
+      if (direction === 'out') {
+        spent += amount;
+        group.spent += amount;
+      } else if (direction === 'in') {
+        if (txn.isRefund) {
+          refunds += amount;
+          if (cardScope && txn.source === 'cc') received += amount;
+        } else if (!cardScope) {
+          received += amount;
+        }
+      }
       out.push({ type: 'row', key: `t-${txn.id}`, txn });
     }
-    return out;
-  }, [filtered]);
+    return { summary: { spent, received, net: spent - refunds }, items: out };
+  }, [filtered, loanSlices, cardScope]);
 
   /* ----- Selection, panel, menus ----- */
   const selectedId = Number(params.get('txn')) || null;
@@ -481,16 +532,23 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   const catPill = (txn: TransactionRow) => txn.needsReview
     ? <span className="cat-pill cat-pill--review"><span className="em">❔</span><span>Needs a category</span></span>
     : <span className="cat-pill"><span className="em">{emojiOf(txn)}</span><span>{categoryText(txn)}</span></span>;
-  const isLoanLinked = (txn: TransactionRow) => txn.loanId != null || isTransferRole(txn.transferRole) && txn.transferRole !== 'cc_payment' && txn.transferRole !== 'cc_payment_received' || loanLinkedIds.has(txn.id);
+  const isLoanLinked = (txn: TransactionRow) => txn.loanId != null || nonCardTransferRole(txn) != null || loanSlices.has(txn.id);
   const noteLine = (txn: TransactionRow) => {
     const bits: string[] = [];
+    const cardLabel = cardActivityLabel(txn);
+    if (cardLabel) bits.push(cardLabel);
+    else if (txn.isRefund) bits.push('Refund');
+    if (!cardLabel && activityDirection(txn) === 'self') bits.push('Self-transfer · not counted');
     if (txn.note?.trim()) bits.push(txn.note.trim());
-    if (txn.isRefund) bits.push('Refund');
-    if (txn.direction === 'self') bits.push('Self-transfer · not counted');
-    if (isTransferRole(txn.transferRole) && txn.transferRole !== 'cc_payment') bits.push(ROLE_META[txn.transferRole].label);
-    else if (txn.loanId != null || loanLinkedIds.has(txn.id)) bits.push('Money lent');
-    if (txn.linkedImportId != null) bits.push('Card bill · linked');
+    const role = nonCardTransferRole(txn);
+    if (role) bits.push(ROLE_META[role].label);
+    else if (txn.loanId != null || loanSlices.has(txn.id)) bits.push('Money lent');
     return bits.join(' · ');
+  };
+  const accountLine = (txn: TransactionRow) => {
+    const from = txn.accountName || '—';
+    const to = paymentDestination(txn, cardOptions, legacyAccounts);
+    return to ? `${from} → ${to}` : from;
   };
 
   const selectionMode = selectedIds.size > 0 && !readOnly;
@@ -516,7 +574,9 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
     const txn = item.txn;
     const on = selectedIds.has(txn.id);
     const note = noteLine(txn);
+    const to = paymentDestination(txn, cardOptions, legacyAccounts);
     const account = txn.accountName || '—';
+    const accountCaption = to ? `${account} → ${to}` : account;
     const payee = payeeOf(txn);
     return (
       <tr
@@ -533,7 +593,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
         <td className="c-check"><Check on={on} label={`Select ${payee}`} disabled={readOnly} onToggle={() => toggleSelected(txn.id)} /></td>
         <td className="tabular"><div className="cellstack"><span>{shortDate(txn.isoDate)}</span><span className="t-caption muted">{hhmm(txn.time)}</span></div></td>
         <td><div className="cellstack"><span className="t-label">{txn.needsReview && <span className="review-mark" title="Needs review"></span>}{payee}</span>
-          <span className="t-caption muted">{note || <><span className="only-compact">{account}</span><span className="only-with-panel">{account}</span></>}</span></div></td>
+          <span className="t-caption muted">{to ? `${note} · ${accountCaption}` : note || <><span className="only-compact">{account}</span><span className="only-with-panel">{account}</span></>}</span></div></td>
         <td>{catPill(txn)}</td>
         {columns.account && <td className="hide-tablet hide-with-panel muted">{account}</td>}
         {columns.person && <td className="hide-tablet hide-with-panel muted">{txn.personId == null ? '—' : personMap.get(txn.personId) ?? '—'}</td>}
@@ -548,6 +608,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
     const txn = item.txn;
     const on = selectedIds.has(txn.id);
     const payee = payeeOf(txn);
+    const cardLabel = cardActivityLabel(txn);
     return (
       <div role="listitem" key={item.key} data-index={index} ref={virtualizer.measureElement} data-id={txn.id}>
         <div
@@ -558,7 +619,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
         >
           {selectionMode && <Check on={on} label={`Select ${payee}`} onToggle={() => toggleSelected(txn.id)} />}
           <span className="mrow__glyph" aria-hidden="true">{txn.needsReview ? '❔' : emojiOf(txn)}</span>
-          <div className="mrow__left"><span className="t-label">{payee}</span><span className="t-caption muted">{txn.needsReview ? 'Needs a category' : categoryText(txn)} · {shortDate(txn.isoDate)}</span></div>
+          <div className="mrow__left"><span className="t-label">{payee}</span><span className="t-caption muted">{cardLabel ?? (txn.needsReview ? 'Needs a category' : categoryText(txn))} · {shortDate(txn.isoDate)}</span>{cardLabel && <span className="t-caption muted">{accountLine(txn)}</span>}</div>
           <div className="mrow__right"><span className={`t-label tabular ${amountClass(txn)}`}>{formatInr(signedPaise(txn), { sign: true })}</span>
             {txn.needsReview ? <span className="badge badge--review">Review</span> : <span className="t-caption muted">{hhmm(txn.time)}</span>}</div>
         </div>
@@ -573,7 +634,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   ];
   const filterDescriptions = [
     catNames.length ? `Category: ${catNames.join(', ')}` : '',
-    accountFilter ? `Account: ${accountFilter}` : '',
+    cardOption ? cardOption.label : accountFilter ? `Account: ${accountFilter}` : '',
     personFilter ? `For: ${personFilter === 'unset' ? 'Not set' : personMap.get(Number(personFilter)) ?? 'Unknown'}` : '',
     direction ? DIRECTION_LABELS[direction] : '',
     minParam || maxParam ? `Amount: ${amountLabel(minParam, maxParam)}` : '',
@@ -584,7 +645,9 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   const bulkSum = useMemo(() => rows.reduce((sum, txn) => sum + (selectedIds.has(txn.id) ? signedPaise(txn) : 0), 0), [rows, selectedIds]);
   const empty = rows.length === 0;
   const noResults = !empty && filtered.length === 0;
-  const footText = reviewOnly
+  const footText = cardScope
+    ? `Showing ${fmtCount(filtered.length)} transactions${virtualItems.length < items.length ? ' · more load as you scroll' : ''}`
+    : reviewOnly
     ? `Showing ${fmtCount(filtered.length)} of ${fmtCount(reviewTotal)} that need review`
     : `Showing ${fmtCount(filtered.length)} of ${fmtCount(rows.length)}${virtualItems.length < items.length ? ' · more load as you scroll' : ''}`;
 
@@ -602,9 +665,10 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
               <div className="stat-col"><span className="t-caption muted">Spent</span><span className="t-stat c-spend">{formatInr(summary.spent)}</span></div>
               <div className="stat-divider"></div>
               <div className="stat-col"><span className="t-caption muted">Received</span><span className="t-stat c-income">{formatInr(summary.received)}</span></div>
-              <div className="stat-divider"></div>
-              <div className="stat-col"><span className="t-caption muted">Net spent</span><span className="t-stat">{formatInr(summary.net)}</span></div>
+              {!cardScope && <><div className="stat-divider"></div>
+                <div className="stat-col"><span className="t-caption muted">Net spent</span><span className="t-stat">{formatInr(summary.net)}</span></div></>}
             </div>
+            {cardScope && <p className="act-card-summary t-caption muted">Received includes refunds and cashback. Transfers don’t count in either total.</p>}
           </div>
         )}
 
@@ -616,13 +680,18 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
               menu={menu} setMenu={setMenu}
               from={from} to={to} years={years}
               categoryRows={categoryRows} subRows={subRows} base={base} catFilter={catFilter} subFilter={subFilter} matchesCategory={matchesCategory}
-              accountNames={accountNames} accountFilter={accountFilter}
+              accountNames={accountNames} accountFilter={cardOption ? '' : accountFilter}
+              cardOptions={cardOptions} cardOption={cardOption}
               peopleRows={peopleRows} personFilter={personFilter}
               direction={direction} minParam={minParam} maxParam={maxParam}
               reviewOnly={reviewOnly} reviewTotal={reviewTotal}
               columns={columns} setColumns={setColumns}
               updateParams={updateParams} onExport={() => { setMenu(null); setExportOpen(true); }}
             />
+            {cardScope && <div className="row wrap gap-1" role="group" aria-label="Card activity view">
+              <button type="button" className={`chip chip--btn${includePayments ? ' is-set' : ''}`} aria-pressed={includePayments} onClick={() => updateParams({ cardView: null })}>{CARD_VIEW_LABELS.related}</button>
+              <button type="button" className={`chip chip--btn${includePayments ? '' : ' is-set'}`} aria-pressed={!includePayments} onClick={() => updateParams({ cardView: 'statement' })}>{CARD_VIEW_LABELS.statement}</button>
+            </div>}
           </div>
         )}
 
@@ -717,7 +786,8 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
             paymentModeRows={paymentModeRows}
             importRows={importRows}
             loans={loans}
-            statements={statements}
+            cardOptions={cardOptions}
+            legacyAccounts={legacyAccounts}
             loanLinked={isLoanLinked(selected)}
             pickerOpen={pickerOpen}
             setPickerOpen={setPickerOpen}
@@ -738,7 +808,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
           onSetCategory={(categoryId, subId) => run(() => { for (const id of selectedIds) setTransactionCategory(id, categoryId, subId); setSelectedIds(new Set()); })}
           onSetPerson={(personId) => {
             const chosen = rows.filter((txn) => selectedIds.has(txn.id));
-            if (chosen.some((txn) => txn.loanId != null || loanPartOf(txn.transferRole) != null || loanLinkedIds.has(txn.id))) {
+            if (chosen.some((txn) => txn.loanId != null || loanPartOf(txn.transferRole) != null || loanSlices.has(txn.id))) {
               setError('Remove loan-linked transactions from the selection before changing “For”.');
               return;
             }
@@ -759,28 +829,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
           years={years}
           rows={rows}
           filtered={filtered}
-          defaultYear={from ? Number(from.slice(0, 4)) : years[0] ?? new Date().getFullYear()}
-          buildFilter={() => {
-            const filter: TxnFilter = {};
-            if (from) filter.from = monthKeyOf(from);
-            if (to) filter.to = monthKeyOf(to);
-            if (catFilter.length === 1 && !subFilter.length) filter.categoryId = catFilter[0] === 'uncategorized' ? null : Number(catFilter[0]);
-            else if (subFilter.length === 1 && !catFilter.length) {
-              filter.subcategoryId = subFilter[0];
-              filter.categoryId = subMap.get(subFilter[0])?.categoryId;
-            }
-            if (accountFilter) filter.account = accountFilter;
-            if (personFilter) filter.personId = personFilter === 'unset' ? null : Number(personFilter);
-            if (direction) filter.direction = direction;
-            if (reviewOnly) filter.needsReview = true;
-            const minPaise = rupeesToPaise(minParam);
-            const maxPaise = rupeesToPaise(maxParam);
-            if (minPaise != null) filter.minPaise = minPaise;
-            if (maxPaise != null) filter.maxPaise = maxPaise;
-            if (term) filter.search = term;
-            return filter;
-          }}
-          multiCategory={catFilter.length + subFilter.length > 1}
+          defaultYear={cardScope ? null : from ? Number(from.slice(0, 4)) : years[0] ?? null}
           onClose={() => setExportOpen(false)}
           onDone={(fileName) => { setExportOpen(false); setNotice(`Exported ${fileName}.`); }}
           onError={setError}
@@ -837,6 +886,7 @@ function Toolbar(props: {
   categoryRows: Category[]; subRows: Subcategory[]; base: TransactionRow[]; catFilter: string[]; subFilter: number[];
   matchesCategory: (txn: TransactionRow, cats: string[], subs: number[]) => boolean;
   accountNames: string[]; accountFilter: string;
+  cardOptions: CardOption[]; cardOption?: CardOption;
   peopleRows: { id: number; name: string }[]; personFilter: string;
   direction: Direction | ''; minParam: string; maxParam: string;
   reviewOnly: boolean; reviewTotal: number;
@@ -912,7 +962,14 @@ function Toolbar(props: {
   const [draftMax, setDraftMax] = useState(props.maxParam);
   useEffect(() => { setDraftMin(props.minParam); setDraftMax(props.maxParam); }, [props.minParam, props.maxParam, menu]);
 
-  const accountLabel = props.accountFilter || 'Account';
+  const accountLabel = props.cardOption?.label || props.accountFilter || 'Account';
+  const cardAccounts = new Set(props.cardOptions.flatMap((card) => card.statementAccounts));
+  const accounts = props.accountNames.filter((name) => name === props.accountFilter || !cardAccounts.has(name));
+  const accountOptions = [
+    { value: '', label: 'All accounts' },
+    ...props.cardOptions.map((card) => ({ value: `card:${card.key}`, label: card.label })),
+    ...accounts.map((name) => ({ value: `account:${name}`, label: cardAccounts.has(name) ? `${name} (account only)` : name })),
+  ];
   const personName = props.personFilter === 'unset' ? 'Not set' : props.peopleRows.find((person) => String(person.id) === props.personFilter)?.name;
   const pick = (patch: Record<string, string | null>) => { updateParams(patch); setMenu(null); };
 
@@ -945,8 +1002,12 @@ function Toolbar(props: {
         </div>
       </ChipMenu>
 
-      <ChipMenu id="account" menu={menu} setMenu={setMenu} label={accountLabel} set={!!props.accountFilter}>
-        <OptionList options={[{ value: '', label: 'All accounts' }, ...props.accountNames.map((name) => ({ value: name, label: name }))]} value={props.accountFilter} onPick={(value) => pick({ account: value || null })} />
+      <ChipMenu id="account" menu={menu} setMenu={setMenu} label={accountLabel} set={!!(props.cardOption || props.accountFilter)}>
+        <OptionList options={accountOptions} value={props.cardOption ? `card:${props.cardOption.key}` : props.accountFilter ? `account:${props.accountFilter}` : ''} onPick={(value) => pick({
+          card: value.startsWith('card:') ? value.slice('card:'.length) : null,
+          account: value.startsWith('account:') ? value.slice('account:'.length) : null,
+          cardView: null,
+        })} />
       </ChipMenu>
 
       <ChipMenu id="person" menu={menu} setMenu={setMenu} label={personName ? `For: ${personName}` : 'For'} set={!!props.personFilter}>
@@ -1009,7 +1070,7 @@ function ColumnsMenu({ menu, setMenu, columns, setColumns }: {
 /* ---------------- Detail panel body ---------------- */
 
 function TransactionDetail({
-  txn, rows, categoryRows, subRows, categoryMap, subMap, peopleRows, paymentModeRows, importRows, loans, statements, loanLinked, pickerOpen, setPickerOpen, run, onError, onDeleted,
+  txn, rows, categoryRows, subRows, categoryMap, subMap, peopleRows, paymentModeRows, importRows, loans, cardOptions, legacyAccounts, loanLinked, pickerOpen, setPickerOpen, run, onError, onDeleted,
 }: {
   txn: TransactionRow;
   rows: TransactionRow[];
@@ -1021,7 +1082,8 @@ function TransactionDetail({
   paymentModeRows: { id: number; name: string }[];
   importRows: Map<number, typeof imports.$inferSelect>;
   loans: LoanRow[];
-  statements: (typeof imports.$inferSelect)[];
+  cardOptions: CardOption[];
+  legacyAccounts: Map<number, string>;
   loanLinked: boolean;
   pickerOpen: boolean;
   setPickerOpen: (open: boolean) => void;
@@ -1035,12 +1097,10 @@ function TransactionDetail({
   const [editingNoteState, setEditingNote] = useState(false);
   const [lendOpenState, setLendOpen] = useState(false);
   const [loanActionsOpenState, setLoanActionsOpen] = useState(false);
-  const [cardOpenState, setCardOpen] = useState(false);
   // View only hides every editor; they come back as they were once this tab can edit again.
   const editingNote = editingNoteState && !readOnly;
   const lendOpen = lendOpenState && !readOnly;
   const loanActionsOpen = loanActionsOpenState && !readOnly;
-  const cardOpen = cardOpenState && !readOnly;
   const pickerShown = pickerOpen && !readOnly;
   const ro = readOnly ? { disabled: true, 'aria-disabled': true, title: VIEW_ONLY_HINT } as const : {};
   const [attachLoanId, setAttachLoanId] = useState('');
@@ -1051,7 +1111,7 @@ function TransactionDetail({
   const [newPersonName, setNewPersonName] = useState('');
   const [newLoanName, setNewLoanName] = useState('');
   const [splitRows, setSplitRows] = useState<SplitDraft[]>([{ loanId: '', flow: defaultLoanFlow(txn.direction), amount: '' }]);
-  const [linkStatementId, setLinkStatementId] = useState('');
+  const [draftCredit, setDraftCredit] = useState<CardCreditLabel | null>(null);
   const catRef = useRef<HTMLDivElement>(null);
   const [panelEl, setPanelEl] = useState<HTMLElement | null>(null);
   const [pickerTop, setPickerTop] = useState(236);
@@ -1071,11 +1131,15 @@ function TransactionDetail({
   const catText = category ? `${category.name}${sub ? ` · ${sub.name}` : ''}` : 'Uncategorized';
   const payee = payeeOf(txn);
   const importRow = txn.importId == null ? null : importRows.get(txn.importId) ?? null;
-  const linkedStatement = txn.linkedImportId == null ? null : statements.find((item) => item.id === txn.linkedImportId) ?? importRows.get(txn.linkedImportId) ?? null;
-  const isSelf = txn.direction === 'self';
+  const linkedStatement = txn.linkedImportId == null ? null : importRows.get(txn.linkedImportId) ?? null;
+  const isSelf = activityDirection(txn) === 'self';
   const selfLocked = txn.transferRole != null || txn.loanId != null || txn.linkedImportId != null;
   const lent = txn.loanId != null || loanLinked;
-  const card = txn.linkedImportId != null;
+  const creditLabel = cardCreditLabel(txn);
+  const cardLabel = cardActivityLabel(txn);
+  const to = paymentDestination(txn, cardOptions, legacyAccounts);
+  const canEditDestination = canSetCardPaymentDestination(txn) && !lent;
+  const isCardTransfer = isSelf && (txn.source === 'cc' || txn.linkedImportId != null || txn.transferRole === 'cc_payment' || txn.cardPaymentDestination != null);
   const personNameOf = (id: number) => peopleRows.find((item) => item.id === id)?.name ?? 'Someone';
   const loanLabel = (loan: LoanRow) => `${personNameOf(loan.personId)}${loan.name ? ` · ${loan.name}` : ''} · ${loan.kind === 'borrowed' ? 'borrowed' : 'lent'}`;
   const loanName = (id: number | null) => { const loan = loans.find((item) => item.id === id); return loan ? loanLabel(loan) : `Loan #${id}`; };
@@ -1088,7 +1152,6 @@ function TransactionDetail({
       setLoanActionsOpen((value) => !value);
       setLendOpen(false);
     } else setLendOpen((value) => !value);
-    setCardOpen(false);
   };
   const editLoanAttachment = () => {
     setAttachLoanId(txn.loanId == null ? '' : String(txn.loanId));
@@ -1126,7 +1189,6 @@ function TransactionDetail({
     run(() => { setNewLoanPersonId(String(addPerson(name))); setNewPersonName(''); });
   };
   const othersSamePayee = txn.counterpartyName ? rows.filter((row) => row.id !== txn.id && row.counterpartyName === txn.counterpartyName) : [];
-  const matchingStatements = cardOpen && !card ? matchingCardStatementsQuery(db, txn.paise).all() : [];
 
   // Suggestions: the current guess (accepting it) plus categories used for the same payee before.
   const suggestions = useMemo(() => {
@@ -1152,16 +1214,16 @@ function TransactionDetail({
     return list;
   }, [review, txn, category, catText, othersSamePayee, categoryMap, subMap]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const selfChip = { key: 'self', icon: 'swap_horiz' as const, label: 'Self-transfer', on: isSelf, disabled: selfLocked && (!isSelf || isCardTransfer), toggle: () => run(() => setTransactionSelfTransfer(txn.id, !isSelf)) };
   const chips: { key: string; icon: IconName; label: string; on: boolean; disabled?: boolean; toggle: () => void }[] = out
     ? [
-      { key: 'self', icon: 'swap_horiz', label: 'Self-transfer', on: isSelf, disabled: !isSelf && selfLocked, toggle: () => run(() => setTransactionSelfTransfer(txn.id, !isSelf)) },
-      { key: 'lent', icon: 'group', label: 'Money lent', on: lent, toggle: toggleLending },
-      { key: 'card', icon: 'credit_card', label: 'Card bill', on: card, disabled: isSelf, toggle: () => { setCardOpen((value) => !value); setLendOpen(false); setLoanActionsOpen(false); } },
+      selfChip,
+      { key: 'lent', icon: 'group', label: 'Money lent', on: lent, disabled: isCardTransfer, toggle: toggleLending },
     ]
     : [
       { key: 'refund', icon: 'undo', label: 'Refund', on: txn.isRefund, disabled: isSelf, toggle: () => run(() => setTransactionRefund(txn.id, !txn.isRefund)) },
-      { key: 'self', icon: 'swap_horiz', label: 'Self-transfer', on: isSelf, disabled: !isSelf && selfLocked, toggle: () => run(() => setTransactionSelfTransfer(txn.id, !isSelf)) },
-      { key: 'lent', icon: 'group', label: 'Money lent', on: lent, toggle: toggleLending },
+      selfChip,
+      { key: 'lent', icon: 'group', label: 'Money lent', on: lent, disabled: isCardTransfer, toggle: toggleLending },
     ];
 
   const personName = txn.personId == null ? 'Not set' : peopleRows.find((item) => item.id === txn.personId)?.name ?? 'Not set';
@@ -1175,11 +1237,11 @@ function TransactionDetail({
     <>
       <div className="dp-head">
         <div className="dp-title">
-          <span className={`dp-badge ${out ? 'g-spend' : 'g-income'}`} style={{ background: `var(--${out ? 'spend' : 'income'}-muted)`, color: `var(--${out ? 'spend' : 'income'})` }}><Icon name={isSelf ? 'swap_horiz' : out ? 'north_east' : 'south_west'} /></span>
+          <span className={`dp-badge ${isSelf ? 'act-transfer-badge' : out ? 'g-spend' : 'g-income'}`} style={isSelf ? undefined : { background: `var(--${out ? 'spend' : 'income'}-muted)`, color: `var(--${out ? 'spend' : 'income'})` }}><Icon name={isSelf ? 'swap_horiz' : out ? 'north_east' : 'south_west'} /></span>
           <span className="t-heading grow truncate">{payee}</span>
           <span className={`dp-amount ${amountClass(txn) || ''}`}>{formatInr(signedPaise(txn), { sign: true })}</span>
         </div>
-        <span className="t-small muted">{isSelf ? 'Self-transfer' : out ? 'Money out' : 'Money in'} · {longDate(txn.isoDate)}{txn.time ? ` · ${time12(txn.time)}` : ''}</span>
+        <span className="t-small muted">{cardLabel ?? (isSelf ? 'Self-transfer' : out ? 'Money out' : 'Money in')} · {longDate(txn.isoDate)}{txn.time ? ` · ${time12(txn.time)}` : ''}</span>
       </div>
       {readOnly && <span className="t-caption muted row gap-1" role="note"><Icon name="visibility" className="ms-16" />{VIEW_ONLY_HINT}</span>}
       <div className="dp-tabs" role="tablist" aria-label="Transaction sections">
@@ -1208,7 +1270,25 @@ function TransactionDetail({
             )}
           </div>
 
-          <div className="dp-section"><span className="t-overline muted">HOW IT’S COUNTED</span>
+          {creditLabel ? <div className="dp-section">
+            <fieldset className="act-card-credit col gap-2" disabled={readOnly}>
+              <legend className="t-small-em">Label this credit</legend>
+              {CARD_CREDIT_LABELS.map((label) => <label key={label} className="card card--subtle row gap-2">
+                <input type="radio" name={`card-credit-${txn.id}`} checked={(draftCredit ?? creditLabel) === label} onChange={() => setDraftCredit(label)} />
+                <span className="col gap-0"><span className="t-label">{label}</span><span className="t-caption muted">{CARD_CREDIT_HELP[label]}</span></span>
+              </label>)}
+              <p className="t-caption muted">All three choices reduce net spending in the same way. You don’t need to choose a purchase.</p>
+              <div className="dl"><div className="dl__row"><span className="dl__k">Statement description</span><span className="dl__v">{txn.rawDetails || '—'}</span></div></div>
+              <div className="row gap-2">
+                <button type="button" className="btn btn--sm btn--primary" {...ro} disabled={readOnly || draftCredit == null || draftCredit === creditLabel} onClick={() => run(() => {
+                  if (draftCredit == null) return;
+                  setCardCreditLabel(txn.id, draftCredit);
+                  setDraftCredit(null);
+                })}>Save label</button>
+                {draftCredit && <button type="button" className="btn btn--sm" {...ro} onClick={() => setDraftCredit(null)}>Cancel</button>}
+              </div>
+            </fieldset>
+          </div> : <div className="dp-section"><span className="t-overline muted">HOW IT’S COUNTED</span>
             <div className="toggle-chips">
               {chips.map((chip) => (
                 <button type="button" key={chip.key} className={`tchip${chip.on ? ' is-on' : ''}`} aria-pressed={chip.on} disabled={chip.disabled || readOnly} aria-disabled={readOnly || undefined} title={readOnly ? VIEW_ONLY_HINT : undefined} onClick={chip.toggle}>
@@ -1216,7 +1296,18 @@ function TransactionDetail({
                 </button>
               ))}
             </div>
-            {isSelf && <span className="t-caption muted">Self-transfers move money between your own accounts, so they aren’t counted as spending.</span>}
+            {isSelf && <span className="t-caption muted">Self-transfers move money between your own accounts. They don’t count as spending or income.</span>}
+            {isSelf && (isCardTransfer || canEditDestination) && <div className="dl">
+              {isCardTransfer && txn.source !== 'cc' && <div className="dl__row"><span className="dl__k">From</span><span className="dl__v">{txn.accountName || '—'}</span></div>}
+              {isCardTransfer && txn.source !== 'cc' && <div className="dl__row"><span className="dl__k">To</span><span className="dl__v">{to ?? 'Unknown card'}</span></div>}
+              <div className="dl__row"><span className="dl__k">Statement description</span><span className="dl__v">{txn.rawDetails || '—'}</span></div>
+            </div>}
+            {canEditDestination && (cardOptions.length > 0 || txn.cardPaymentDestination != null) && <SelectBox label="Destination card" value={txn.cardPaymentDestination ?? ''} display={to ?? 'Choose a destination card…'} disabled={readOnly}
+              onChange={(value) => run(() => setCardPaymentDestination(txn.id, value || null))}>
+              <option value="">Unknown card</option>
+              {txn.cardPaymentDestination && !cardOptions.some((card) => card.key === txn.cardPaymentDestination) && <option value={txn.cardPaymentDestination}>{to}</option>}
+              {cardOptions.map((card) => <option key={card.key} value={card.key}>{card.label}</option>)}
+            </SelectBox>}
             {lent && (
               <div className="card card--subtle col gap-2">
                 <button type="button" className="lrow lrow--click act-loan-item" aria-label="Attached loan" aria-expanded={loanActionsOpen || lendOpen} {...ro} onClick={toggleLending}>
@@ -1298,25 +1389,7 @@ function TransactionDetail({
                 </div>
               </div>
             )}
-            {cardOpen && (
-              <div className="card card--subtle col gap-2">
-                {card ? (
-                  <div className="row row--between gap-2"><span className="t-small">Settles <b>{linkedStatement?.sourceLabel ?? `Import #${txn.linkedImportId}`}</b></span>
-                    <button type="button" className="btn btn--sm" onClick={() => run(() => unlinkCardStatement(txn.id))}>Unlink card bill</button></div>
-                ) : (
-                  <>
-                    <span className="t-small muted">Link this payment to the card statement it settled. Matching statements are suggested by exact payment amount.</span>
-                    <SelectBox label="Card statement" value={linkStatementId} display={linkStatementId ? statements.find((item) => String(item.id) === linkStatementId)?.sourceLabel ?? 'Statement' : 'Choose statement…'} onChange={setLinkStatementId}>
-                      <option value="">Choose statement…</option>
-                      {matchingStatements.map((item) => <option key={item.id} value={item.id}>{item.sourceLabel} · {item.statementMonth ?? 'month unknown'} · {inr(item.totalDuePaise ?? 0)}</option>)}
-                      {statements.filter((item) => !matchingStatements.some((match) => match.id === item.id)).map((item) => <option key={item.id} value={item.id}>{item.sourceLabel} · {item.statementMonth ?? 'month unknown'}</option>)}
-                    </SelectBox>
-                    <button type="button" className="btn btn--sm" style={{ alignSelf: 'flex-start' }} disabled={!linkStatementId} onClick={() => run(() => { linkTxnToCardStatement(txn.id, Number(linkStatementId)); setLinkStatementId(''); })}>Link statement</button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
+          </div>}
 
           <div className="dp-section"><div className="row row--between"><span className="t-overline muted">NOTES</span></div>
             {editingNote ? (
@@ -1359,6 +1432,7 @@ function TransactionDetail({
             <div className="dl__row"><span className="dl__k">Date and time</span><span className="dl__v">{longDate(txn.isoDate)}{txn.time ? `, ${time12(txn.time)}` : ''}</span></div>
             <div className="dl__row"><span className="dl__k">{out ? 'Paid to' : 'Received from'}</span><span className="dl__v">{payee}{txn.counterpartyVpa ? ` · ${txn.counterpartyVpa}` : ''}</span></div>
             <div className="dl__row"><span className="dl__k">Account</span><span className="dl__v">{txn.accountName || '—'}</span></div>
+            {to && <div className="dl__row"><span className="dl__k">Destination card</span><span className="dl__v">{to}</span></div>}
           </div></div>
           <div className="dp-section"><span className="t-overline muted">PROVENANCE</span><div className="dl">
             <div className="dl__row"><span className="dl__k">Source</span><span className="dl__v">{sourceLabel(txn.source)}</span></div>
@@ -1413,8 +1487,9 @@ export function TransactionDetailPanel({ txnId, onClose, footerNote }: { txnId: 
     if (!open) return null;
     const categoryRows = db.select().from(categories).where(eq(categories.isArchived, false)).orderBy(asc(categories.sortOrder), asc(categories.id)).all();
     const subRows = db.select().from(subcategories).orderBy(asc(subcategories.sortOrder), asc(subcategories.id)).all();
+    const rows = getAllTransactions();
     return {
-      rows: getAllTransactions(),
+      rows,
       categoryRows,
       subRows,
       categoryMap: new Map(categoryRows.map((item) => [item.id, item])),
@@ -1424,7 +1499,8 @@ export function TransactionDetailPanel({ txnId, onClose, footerNote }: { txnId: 
       importRows: new Map(db.select().from(imports).all().map((row) => [row.id, row])),
       loanLinkedIds: new Set(db.select({ txnId: loanAllocations.txnId }).from(loanAllocations).all().map((row) => row.txnId)),
       loans: loansQuery(db).all(),
-      statements: cardStatementsQuery(db).all(),
+      cardOptions: cardOptionsFor(db),
+      legacyAccounts: legacyCardAccounts(rows),
     };
   }, [db, open, revision]);
   const txn = data && txnId != null ? data.rows.find((row) => row.id === txnId) ?? null : null;
@@ -1465,7 +1541,8 @@ export function TransactionDetailPanel({ txnId, onClose, footerNote }: { txnId: 
           paymentModeRows={data.paymentModeRows}
           importRows={data.importRows}
           loans={data.loans}
-          statements={data.statements}
+          cardOptions={data.cardOptions}
+          legacyAccounts={data.legacyAccounts}
           loanLinked={data.loanLinkedIds.has(txn.id)}
           pickerOpen={pickerOpen}
           setPickerOpen={setPickerOpen}
@@ -1521,12 +1598,11 @@ function BulkBar({ count, sum, categoryRows, subRows, peopleRows, onSetCategory,
 
 /* ---------------- Export dialog ---------------- */
 
-function ExportDialog({ years, rows, filtered, defaultYear, buildFilter, multiCategory, onClose, onDone, onError }: {
-  years: number[]; rows: TransactionRow[]; filtered: TransactionRow[]; defaultYear: number;
-  buildFilter: () => TxnFilter; multiCategory: boolean;
+function ExportDialog({ years, rows, filtered, defaultYear, onClose, onDone, onError }: {
+  years: number[]; rows: TransactionRow[]; filtered: TransactionRow[]; defaultYear: number | null;
   onClose: () => void; onDone: (fileName: string) => void; onError: (message: string) => void;
 }) {
-  const [year, setYear] = useState<string>(years.includes(defaultYear) ? String(defaultYear) : 'all');
+  const [year, setYear] = useState<string>(defaultYear != null && years.includes(defaultYear) ? String(defaultYear) : 'all');
   const [include, setInclude] = useState<'filters' | 'all'>('filters');
   const [fileName, setFileName] = useState(`Expense_Tracker_${year === 'all' ? 'All' : year}`);
   const [nameEdited, setNameEdited] = useState(false);
@@ -1541,16 +1617,8 @@ function ExportDialog({ years, rows, filtered, defaultYear, buildFilter, multiCa
     setExporting(true);
     try {
       const { downloadExport } = await import('./export-workbook');
-      const filter: TxnFilter = include === 'filters' ? buildFilter() : {};
-      if (year !== 'all') {
-        const y = Number(year);
-        const ord = (key: { year: number; month: number }) => key.year * 12 + key.month;
-        const fromKey = { year: y, month: 1 };
-        const toKey = { year: y, month: 12 };
-        filter.from = filter.from && ord(filter.from) > ord(fromKey) ? filter.from : fromKey;
-        filter.to = filter.to && ord(filter.to) < ord(toKey) ? filter.to : toKey;
-      }
-      onDone(downloadExport(filter, fileName.trim() || 'Expense_Tracker'));
+      const selectedRows = (include === 'filters' ? filtered : rows).filter(inYear);
+      onDone(downloadExport(selectedRows, fileName.trim() || 'Expense_Tracker'));
     } catch (reason) {
       setExporting(false);
       onError(reason instanceof Error ? reason.message : String(reason));
@@ -1573,7 +1641,6 @@ function ExportDialog({ years, rows, filtered, defaultYear, buildFilter, multiCa
               <option value="filters">Current filters · {fmtCount(filteredCount)}</option><option value="all">Everything · {fmtCount(allCount)}</option>
             </SelectBox></div>
         </div>
-        {include === 'filters' && multiCategory && <span className="t-caption muted">Several categories are selected; the workbook includes every category for the other filters.</span>}
         <label className="field"><span className="field__label">File name</span>
           <span className="field__box"><input className="act-input grow" autoFocus aria-label="File name" value={fileName} onChange={(event) => { setFileName(event.target.value); setNameEdited(true); }} /><span className="muted">.xlsx</span></span></label>
         <div className="col gap-2">
