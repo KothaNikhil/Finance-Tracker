@@ -5,6 +5,8 @@
  *
  * Money rules match the rest of the app: self-transfers are shown in the log as "Transfer" but
  * excluded from the spent/received/net totals; refunds are money-in that reduces net spend.
+ * One card's export is different: its "Received" is the card credits that reduce net spend, to
+ * match the card view in Activity.
  */
 
 import type { CellModel, ColumnModel, ExportTxn, SheetModel, WorkbookModel } from './types';
@@ -37,14 +39,18 @@ const LOG_COLUMNS: ColumnModel[] = [
 const TYPE_COL = 7;
 const AMOUNT_COL = 8;
 
-const SUMMARY_COLUMNS: ColumnModel[] = [
-  { header: 'Month', width: 12 },
-  { header: 'Spent (₹)', width: 14 },
-  { header: 'Received (₹)', width: 14 },
-  { header: 'Refunds (₹)', width: 14 },
-  { header: 'Net spent (₹)', width: 14 },
-  { header: 'Transactions', width: 13 },
-];
+function summaryColumns(cardView: boolean): ColumnModel[] {
+  return [
+    { header: 'Month', width: 12 },
+    ...totalColumns(emptyTotals(), cardView).map(({ header }) => ({ header, width: 14 })),
+    { header: 'Transactions', width: 13 },
+  ];
+}
+
+export interface WorkbookOptions {
+  /** The rows are one card's activity. */
+  cardView?: boolean;
+}
 
 interface Totals {
   spent: number;
@@ -55,6 +61,15 @@ interface Totals {
 
 function emptyTotals(): Totals {
   return { spent: 0, received: 0, refunds: 0, count: 0 };
+}
+
+/** The money columns of the Summary sheet, also used as each month's total rows. */
+function totalColumns(totals: Totals, cardView: boolean): { header: string; paise: number }[] {
+  const spent = { header: 'Spent (₹)', paise: totals.spent };
+  const net = { header: 'Net spent (₹)', paise: totals.spent - totals.refunds };
+  return cardView
+    ? [spent, { header: 'Received (₹)', paise: totals.refunds }, net]
+    : [spent, { header: 'Received (₹)', paise: totals.received }, { header: 'Refunds (₹)', paise: totals.refunds }, net];
 }
 
 /** Fold a transaction into a totals accumulator (self-transfers contribute nothing). */
@@ -72,14 +87,15 @@ function addTotals(t: Totals, txn: ExportTxn): void {
 }
 
 /** Human label for a transaction's direction/kind, shown in the "Type" column. */
-function typeLabel(txn: ExportTxn): string {
+function typeLabel(txn: ExportTxn, cardView: boolean): string {
   if (txn.activityLabel) return txn.activityLabel;
+  if (cardView && txn.direction === 'in' && !txn.isRefund) return 'Credit (not in totals)';
   if (txn.direction === 'self') return 'Transfer';
   if (txn.direction === 'in') return txn.isRefund ? 'Refund' : 'Received';
   return 'Spent';
 }
 
-function logRow(txn: ExportTxn): CellModel[] {
+function logRow(txn: ExportTxn, cardView: boolean): CellModel[] {
   return [
     text(txn.isoDate),
     text(txn.time),
@@ -88,7 +104,7 @@ function logRow(txn: ExportTxn): CellModel[] {
     text(txn.subcategoryName),
     text(txn.paymentMode),
     text(txn.person),
-    text(typeLabel(txn)),
+    text(typeLabel(txn, cardView)),
     money(txn.paise),
     text(txn.isRefund ? 'Yes' : ''),
     text(txn.account),
@@ -140,7 +156,11 @@ function bucketByMonth(txns: ExportTxn[]): MonthBucket[] {
  * than one calendar year get the year appended to their sheet/summary label so names stay unique;
  * a single-year set keeps the plain month names. An empty set still yields a Summary sheet.
  */
-export function buildFilteredWorkbook(txns: ExportTxn[], fileName: string): WorkbookModel {
+export function buildFilteredWorkbook(
+  txns: ExportTxn[],
+  fileName: string,
+  { cardView = false }: WorkbookOptions = {},
+): WorkbookModel {
   const buckets = bucketByMonth(txns);
   const multiYear = new Set(buckets.map((b) => b.year)).size > 1;
   const label = (b: MonthBucket): string =>
@@ -155,16 +175,8 @@ export function buildFilteredWorkbook(txns: ExportTxn[], fileName: string): Work
 
     const totals = emptyTotals();
     for (const t of b.txns) addTotals(totals, t);
-    const net = totals.spent - totals.refunds;
 
-    summaryRows.push([
-      text(label(b)),
-      money(totals.spent),
-      money(totals.received),
-      money(totals.refunds),
-      money(net),
-      text(totals.count),
-    ]);
+    summaryRows.push([text(label(b)), ...totalColumns(totals, cardView).map(({ paise }) => money(paise)), text(totals.count)]);
 
     grand.spent += totals.spent;
     grand.received += totals.received;
@@ -172,27 +184,17 @@ export function buildFilteredWorkbook(txns: ExportTxn[], fileName: string): Work
     grand.count += totals.count;
 
     // The month log sheet: transactions + a spacer + total rows.
-    const rows: CellModel[][] = b.txns.map(logRow);
+    const rows: CellModel[][] = b.txns.map((txn) => logRow(txn, cardView));
     rows.push([text('')]);
-    rows.push(totalRow('Spent (₹)', totals.spent));
-    rows.push(totalRow('Received (₹)', totals.received));
-    rows.push(totalRow('Refunds (₹)', totals.refunds));
-    rows.push(totalRow('Net spent (₹)', net));
+    rows.push(...totalColumns(totals, cardView).map(({ header, paise }) => totalRow(header, paise)));
 
     monthSheets.push({ name: label(b), columns: LOG_COLUMNS, rows });
   }
 
   // Grand-total row closes the Summary sheet.
-  summaryRows.push([
-    text('Total'),
-    money(grand.spent),
-    money(grand.received),
-    money(grand.refunds),
-    money(grand.spent - grand.refunds),
-    text(grand.count),
-  ]);
+  summaryRows.push([text('Total'), ...totalColumns(grand, cardView).map(({ paise }) => money(paise)), text(grand.count)]);
 
-  const summarySheet: SheetModel = { name: 'Summary', columns: SUMMARY_COLUMNS, rows: summaryRows };
+  const summarySheet: SheetModel = { name: 'Summary', columns: summaryColumns(cardView), rows: summaryRows };
   return { fileName, sheets: [summarySheet, ...monthSheets] };
 }
 

@@ -831,6 +831,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
           years={years}
           rows={rows}
           filtered={filtered}
+          cardView={cardScope != null}
           defaultYear={cardScope ? null : from ? Number(from.slice(0, 4)) : years[0] ?? null}
           onClose={() => setExportOpen(false)}
           onDone={(fileName) => { setExportOpen(false); setNotice(`Exported ${fileName}.`); }}
@@ -1600,8 +1601,8 @@ function BulkBar({ count, sum, categoryRows, subRows, peopleRows, onSetCategory,
 
 /* ---------------- Export dialog ---------------- */
 
-function ExportDialog({ years, rows, filtered, defaultYear, onClose, onDone, onError }: {
-  years: number[]; rows: TransactionRow[]; filtered: TransactionRow[]; defaultYear: number | null;
+function ExportDialog({ years, rows, filtered, cardView, defaultYear, onClose, onDone, onError }: {
+  years: number[]; rows: TransactionRow[]; filtered: TransactionRow[]; cardView: boolean; defaultYear: number | null;
   onClose: () => void; onDone: (fileName: string) => void; onError: (message: string) => void;
 }) {
   const [year, setYear] = useState<string>(defaultYear != null && years.includes(defaultYear) ? String(defaultYear) : 'all');
@@ -1620,7 +1621,7 @@ function ExportDialog({ years, rows, filtered, defaultYear, onClose, onDone, onE
     try {
       const { downloadExport } = await import('./export-workbook');
       const selectedRows = (include === 'filters' ? filtered : rows).filter(inYear);
-      onDone(downloadExport(selectedRows, fileName.trim() || 'Expense_Tracker'));
+      onDone(downloadExport(selectedRows, fileName.trim() || 'Expense_Tracker', { cardView: cardView && include === 'filters' }));
     } catch (reason) {
       setExporting(false);
       onError(reason instanceof Error ? reason.message : String(reason));

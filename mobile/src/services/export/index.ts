@@ -125,7 +125,7 @@ function loadExportTxns(filter: TxnFilter): ExportTxn[] {
 /** Build the workbook bytes for the filtered set under the given (user-chosen) file name. */
 function buildFilteredBytes(filter: TxnFilter, fileName: string): { bytes: Uint8Array; fileName: string } {
   const safeName = normalizeXlsxName(fileName);
-  const model = buildFilteredWorkbook(loadExportTxns(filter), safeName);
+  const model = buildFilteredWorkbook(loadExportTxns(filter), safeName, { cardView: filter.card != null });
   return { bytes: writeWorkbookBytes(model), fileName: safeName };
 }
 

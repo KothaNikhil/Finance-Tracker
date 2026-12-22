@@ -4,7 +4,7 @@ import { loanAllocations, loans, type TransactionRow } from '@finance-tracker/co
 import { getCategoryIndex, getLists } from '@finance-tracker/core/db/repository';
 import { selectFilteredTxns } from '@finance-tracker/core/db/queries/transactions';
 import { isTransferRole, ROLE_META } from '@finance-tracker/core/lending/roles';
-import { buildFilteredWorkbook } from '@finance-tracker/core/export/build-workbook';
+import { buildFilteredWorkbook, type WorkbookOptions } from '@finance-tracker/core/export/build-workbook';
 import type { ExportTxn, SheetModel, WorkbookModel } from '@finance-tracker/core/export/types';
 import { getDb } from '@finance-tracker/core/db/runtime';
 import * as XLSX from 'xlsx';
@@ -43,7 +43,11 @@ function workbookBytes(model: WorkbookModel): Uint8Array {
   return new Uint8Array(XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
 }
 
-export function buildExportBytes(selection: TxnFilter | TransactionRow[] = {}, name = 'Finance-Tracker'): { bytes: Uint8Array; fileName: string } {
+export function buildExportBytes(
+  selection: TxnFilter | TransactionRow[] = {},
+  name = 'Finance-Tracker',
+  options: WorkbookOptions = { cardView: !Array.isArray(selection) && selection.card != null },
+): { bytes: Uint8Array; fileName: string } {
   const db = getDb();
   const index = getCategoryIndex();
   const lists = getLists();
@@ -99,11 +103,15 @@ export function buildExportBytes(selection: TxnFilter | TransactionRow[] = {}, n
     };
   });
   const fileName = safeName(name);
-  return { bytes: workbookBytes(buildFilteredWorkbook(rows, fileName)), fileName };
+  return { bytes: workbookBytes(buildFilteredWorkbook(rows, fileName, options)), fileName };
 }
 
-export function downloadExport(selection: TxnFilter | TransactionRow[] = {}, name = 'Finance-Tracker'): string {
-  const { bytes, fileName } = buildExportBytes(selection, name);
+export function downloadExport(
+  selection: TxnFilter | TransactionRow[] = {},
+  name = 'Finance-Tracker',
+  options?: WorkbookOptions,
+): string {
+  const { bytes, fileName } = buildExportBytes(selection, name, options);
   const url = URL.createObjectURL(new Blob([bytes.slice().buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   }));
