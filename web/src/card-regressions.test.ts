@@ -11,12 +11,12 @@ import { cardAccountNamesQuery } from '@finance-tracker/core/db/queries/cards';
 import { selectFilteredTxns, txnListQuery } from '@finance-tracker/core/db/queries/transactions';
 import {
   acceptTransactionReview, addPerson, attachTransactionToLoan, clearTransactionCategory, countPendingCardPayments,
-  createLoan, detachTransactionFromLoan, getCategoryIndex, reconcileDuplicatesFromImport, saveImportBatch,
+  createLoan, detachTransactionFromLoan, getCategoryIndex, reconcileDuplicatesFromImport, revertImport, saveImportBatch,
   saveTransactions, setCardCreditLabel, setCardPaymentDestination, setTransactionCategory,
   setTransactionSelfTransfer, splitTransactionAcrossLoans,
 } from '@finance-tracker/core/db/repository';
 import type { FinanceDatabase } from '@finance-tracker/core/db/runtime';
-import { transactions } from '@finance-tracker/core/db/schema';
+import { imports, transactions } from '@finance-tracker/core/db/schema';
 import { seedDatabase } from '@finance-tracker/core/db/seed-database';
 import { setImportCardPayment, shareCardPaymentEvidence } from '@finance-tracker/core/import/card-payments';
 import type { NormalizedTxn } from '@finance-tracker/core/import/types';
@@ -197,6 +197,17 @@ describe('the same payment imported from two files', () => {
     expect(result.updated).toBe(1);
     expect(stored()).toMatchObject({ direction: 'out', originalDirection: null, cardPaymentDestination: null });
     expect(stored().categoryId != null || stored().needsReview).toBe(true);
+  });
+
+  it('keeps the self-transfer mark when the later, clearer import is reverted', () => {
+    importFile([paytmRow], 'paytm');
+    importFile([bankRow, { ...transaction('ref:new-bank-row'), source: 'bank' }], 'bank');
+    const bankImport = db.select().from(imports).all().find((row) => row.sourceLabel === 'bank')!;
+
+    expect(revertImport(bankImport.id)).toBe(1);
+
+    expect(stored()).toMatchObject({ direction: 'self', originalDirection: 'out' });
+    expect(spent()).toBe(0);
   });
 
   it('keeps an "Unknown card" choice', () => {

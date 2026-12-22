@@ -72,6 +72,9 @@ npm workspaces: `packages/*`, `mobile`, `web`.
   its counting chips (self-transfer, offset, Money lent); a loan decides how much of it counts.
 - A card payment choice made on the import preview also applies to a row that became a duplicate
   before Save: pass the duplicates through the same override before reconciling them.
+- Chosen behaviour, keep it: reverting a later import keeps the self-transfer mark it added to an
+  earlier row, and a statement with no readable card name groups with the only named card that has
+  its last four digits.
 - A card view export (`cardView`) has Spent, Received (card credits) and Net spent, like Activity.
 
 **View only (edit lock)**
