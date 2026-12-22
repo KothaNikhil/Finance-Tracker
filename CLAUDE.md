@@ -57,6 +57,11 @@ npm workspaces: `packages/*`, `mobile`, `web`.
   `CURRENT_SCHEMA_VERSION`. An app that is older than the file refuses to open it, so plan to release
   both apps.
 - Never commit real statements. `Refernce sample data/` (spelled that way) is ignored by git.
+- Card bill payments are ordinary self-transfers with an optional card destination, never a new
+  statement link. `import/card-payments.ts` projects the same classification in preview and save
+  after dedupe. `analytics/card-activity.ts` handles card identity, labels and Activity scope.
+- Card credit labels do not change `isRefund`, which still controls the spending offset. Keep
+  legacy links read-only and preserve the original counting flags on old rows.
 
 **View only (edit lock)**
 - One device edits at a time. Others are view only.
@@ -123,7 +128,5 @@ Trust the code over these. Delete a line once it is fixed.
 - `docs/WEB_PLAN.md`: lists Tailwind, but the site uses plain CSS. The §2 diagram shows an `If-Match` upload, but Drive v3 does not support that.
 - `packages/core/src/README.md`: lists `aggregate/` (now `analytics/`), leaves out newer folders, and
   calls the website a future idea.
-- `mobile/CLAUDE.md`: its `src/core/...` and `src/services/db/repository.ts` paths moved to
-  `packages/core/src/categorize/` and `packages/core/src/db/repository.ts`.
 - `mobile/README.md`: still the Expo starter text.
 - `ios-build.yml`: last run in August 2026, before the move to workspaces. It may need fixes.
