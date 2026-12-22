@@ -1,6 +1,6 @@
 # Finance Tracker — Website plan
 
-Status: **in progress** — Phases 0–4 built on `feat/web-platform`, including the single-editor lock (§2.1a). Phase 5 accessibility and tests done; performance and hosting next. Written 2026-11-23, updated 2026-12-21.
+Status: **in progress** — Phases 0–4 built on `feat/web-platform`, including the single-editor lock (§2.1a). Phase 5 accessibility, tests and performance done; the site is live at https://fin-tracker-web.pages.dev, with a final sign-in check left. Written 2026-11-23, updated 2026-12-22.
 
 A browser version of the Finance Tracker app with the same features as the phone app, built for
 large imports and big screens, and still usable at tablet and phone widths.
@@ -260,7 +260,10 @@ In order of value:
     the page for up to 0.8 s, because every change re-reads and re-sorts all transactions.
 - Deploy to Cloudflare Pages with the manual "Deploy web" GitHub Action (see `docs/BUILD.md`).
   Pushing to `main` publishes nothing. Add the production origin to Google + Supabase.
-  - Done in code: `deploy-web.yml`, `web/public/_headers`. Open: first deploy and console setup.
+  - Done: live at https://fin-tracker-web.pages.dev. The e2e suite passes against it with a fake Drive,
+    and Google accepts the address.
+  - Open: add the address to Supabase redirect URLs without a trailing slash (only the version with a
+    slash is there, so sign-in returns to `localhost:3000`), then check with a real account.
 - **Exit:** the hosted site works end to end with your real account.
 
 ---
