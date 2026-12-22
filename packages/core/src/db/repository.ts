@@ -553,20 +553,48 @@ export function reconcileDuplicatesFromImport(dupes: NormalizedTxn[]): Reconcile
       .where(eq(transactions.dedupeKey, d.dedupeKey))
       .get();
     if (!s) continue;
+    // "Not a card payment" chosen on the preview, for a row saved before the person confirmed.
+    if (d.cardPaymentOverride === false && s.cardPaymentUndecided && s.paise === d.paise) {
+      const wasPayment = s.direction === 'self' && s.originalDirection === 'out';
+      const fresh = wasPayment ? importedRow(d, null, index, learned, '') : null;
+      db.update(transactions)
+        .set({
+          ...USER_DECIDED,
+          ...(fresh && {
+            direction: fresh.direction,
+            originalDirection: null,
+            cardPaymentDestination: null,
+            needsReview: fresh.needsReview,
+          }),
+          ...(fresh && s.categoryId == null && {
+            categoryId: fresh.categoryId,
+            subcategoryId: fresh.subcategoryId,
+            autoCategorized: fresh.autoCategorized,
+          }),
+        })
+        .where(eq(transactions.id, s.id))
+        .run();
+      if (fresh) {
+        updated++;
+        continue;
+      }
+    }
     const payment = cardPaymentFromDuplicate(s, d);
     if (payment) {
       // A card payment counts nowhere, so there is no category to disagree about.
       const addsTag = !s.rawTag?.trim() && !!d.rawTag?.trim();
-      if (!payment.changesCounting && !addsTag) continue;
+      const chosenOnPreview = d.cardPaymentOverride !== undefined;
+      if (!payment.changesCounting && !addsTag && !chosenOnPreview) continue;
       db.update(transactions)
         .set({
           ...payment.values,
+          ...(chosenOnPreview ? USER_DECIDED : {}),
           rawTag: addsTag ? d.rawTag : s.rawTag,
           remarks: s.remarks?.trim() ? s.remarks : d.remarks,
         })
         .where(eq(transactions.id, s.id))
         .run();
-      updated++;
+      if (payment.changesCounting || addsTag) updated++;
       continue;
     }
     // A definite user decision (category set OR cleared) is sacred — never override it.

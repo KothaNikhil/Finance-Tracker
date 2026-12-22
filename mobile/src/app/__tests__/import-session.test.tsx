@@ -52,6 +52,7 @@ const mockDb: {
   imports: StoredImport[];
   meta: Map<string, string>;
   reconciledKeys: string[][];
+  reconciledOverrides?: (boolean | undefined)[];
   nextId: number;
 } = { txns: [], imports: [], meta: new Map(), reconciledKeys: [], nextId: 1 };
 
@@ -222,6 +223,7 @@ jest.mock('@/services/db/repository', () => ({
   },
   reconcileDuplicatesFromImport: (dupes: NormalizedTxn[]) => {
     mockDb.reconciledKeys.push(dupes.map((t) => t.dedupeKey));
+    mockDb.reconciledOverrides = dupes.map((t) => t.cardPaymentOverride);
     return { updated: dupes.length, flagged: 0 };
   },
   revertImport: (importId: number) => {
@@ -363,6 +365,7 @@ beforeEach(() => {
   mockDb.imports = [];
   mockDb.meta.clear();
   mockDb.reconciledKeys = [];
+  mockDb.reconciledOverrides = undefined;
   mockDb.nextId = 1;
   mockSession.start = '2000-01-01T00:00:00.000Z';
   mockOpenTxn.mockReset();
@@ -595,6 +598,26 @@ describe('importing several statements in one session', () => {
     await save(screen);
     expect(mockDb.txns.map(({ txn }) => txn.direction)).toEqual(['out', 'self']);
     expect(mockDb.reconciledKeys).toEqual([[], ['ref:REF-C1', 'ref:REF-C2']]);
+  });
+
+  it('keeps a card payment correction for a row that was saved while the preview was open', async () => {
+    const screen = await render(<ImportScreen />);
+    const rows = [row('01/06/2026', 'Bill Payment of Axis Credit Card XXXX1234', '-120.00', 'REF-C4')];
+    await pickFile(screen, 'Paytm_card_payments.xlsx', rows);
+    await fireEvent.press(screen.getByRole('button', {
+      name: 'Axis Credit Card XXXX1234, ₹120.00, Self-transfer',
+    }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Not a card payment' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    mockDb.txns.push({ id: 99, importId: 7, txn: {
+      dedupeKey: 'ref:REF-C4', isoDate: '2026-06-01', paise: 12000, direction: 'self', originalDirection: 'out',
+      rawDetails: 'Bill Payment of Axis Credit Card XXXX1234', source: 'paytm', kind: 'sent',
+    } as NormalizedTxn, categoryId: null, needsReview: false, createdAt: '' });
+
+    await save(screen);
+
+    expect(mockDb.reconciledKeys).toEqual([['ref:REF-C4']]);
+    expect(mockDb.reconciledOverrides).toEqual([false]);
   });
 
   it('discards a card payment correction when the preview is cancelled', async () => {

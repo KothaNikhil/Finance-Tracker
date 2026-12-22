@@ -176,6 +176,29 @@ describe('the same payment imported from two files', () => {
     expect(stored()).toMatchObject({ direction: 'out', cardPaymentDestination: null });
   });
 
+  it.each([
+    ['not a card payment', paytmRow, false, 'out'],
+    ['not a card payment, over a saved card payment', bankRow, false, 'out'],
+    ['a card payment', paytmRow, true, 'self'],
+  ])('applies the preview choice "%s" when the row was saved in the meantime', (_name, alreadySaved, chosen, direction) => {
+    importFile([alreadySaved], 'saved during preview');
+
+    reconcileDuplicatesFromImport([setImportCardPayment(bankRow, chosen)]);
+    importFile([bankRow], 'bank again');
+
+    expect(stored()).toMatchObject({ direction, cardPaymentUndecided: false });
+  });
+
+  it('counts a row again, and categorises it, when the preview says it was not a card payment', () => {
+    importFile([bankRow], 'saved during preview');
+
+    const result = reconcileDuplicatesFromImport([setImportCardPayment(bankRow, false)]);
+
+    expect(result.updated).toBe(1);
+    expect(stored()).toMatchObject({ direction: 'out', originalDirection: null, cardPaymentDestination: null });
+    expect(stored().categoryId != null || stored().needsReview).toBe(true);
+  });
+
   it('keeps an "Unknown card" choice', () => {
     importFile([bankRow], 'bank');
     setCardPaymentDestination(stored().id, null);

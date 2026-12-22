@@ -79,7 +79,7 @@ export interface StoredCardPayment {
 
 /** What a later statement row says about a stored payment nobody has decided on, or null. */
 export function cardPaymentFromDuplicate(stored: StoredCardPayment, duplicate: NormalizedTxn) {
-  if (!stored.cardPaymentUndecided || stored.paise !== duplicate.paise) return null;
+  if (!stored.cardPaymentUndecided || stored.paise !== duplicate.paise || duplicate.cardPaymentOverride === false) return null;
   const incoming = classifyImportCardPayment(duplicate);
   const isIncomingPayment = incoming.direction === 'self' && incoming.originalDirection === 'out';
   const isStoredPayment = stored.direction === 'self' && stored.originalDirection === 'out';

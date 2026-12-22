@@ -562,7 +562,7 @@ export function ImportPage() {
         if (txnId != null) setTransactionCategory(txnId, choice.categoryId, choice.subcategoryId);
       }
       // After the preview choices, so a category the user picked is never changed by the other file.
-      const duplicates = ready.flatMap((item) => item.preview?.duplicates ?? []);
+      const duplicates = ready.flatMap((item) => item.preview?.duplicates ?? []).map((txn) => withPaymentOverride(txn, paymentOverrides));
       const reconciled = reconcileDuplicatesFromImport(duplicates);
       const learned = getLearnedRules();
       const review = batch.reduce((sum, file) => sum + dryRunImportPreview({ newTxns: file.txns }, index, learned).rows.filter((row) =>

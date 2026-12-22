@@ -480,7 +480,9 @@ export default function ImportScreen() {
         prepared.fileName,
         prepared.cardMeta,
       );
-      const reconciled = reconcileDuplicatesFromImport(finalPreview.duplicates);
+      const reconciled = reconcileDuplicatesFromImport(
+        applyCardPaymentOverrides(finalPreview.duplicates, prepared.cardPaymentOverrides),
+      );
 
       clearPendingImport();
       lockedBytesRef.current = null;
