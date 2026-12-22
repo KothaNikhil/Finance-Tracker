@@ -9,17 +9,22 @@ const CORRECTED_PAYMENT = 'Axis Credit Card Payment **5678';
 const MANUAL_PAYMENT = 'Payment to a saved payee';
 const UTILITY_BILL = 'Utility bill';
 
-function paymentStatement() {
+function paymentFile(name: string, payments: [details: string, reference: string][]) {
   const header = ['Date', 'Time', 'Transaction Details', 'Other Transaction Details (UPI ID or A/c No)', 'Your Account', 'Amount', 'UPI Ref No.'];
-  const rows = [
+  const rows = payments.map(([details, reference], index) =>
+    ['24/11/2026', `10:0${index}:00`, details, '', SAMPLE_BANK, '-3,300.00', reference]);
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([header, ...rows]), 'Passbook Payment History');
+  return { name, mimeType: MIME, buffer: XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer };
+}
+
+function paymentStatement() {
+  return paymentFile('payments.xlsx', [
     `Paid to ${KNOWN_PAYMENT}`,
     `Paid to ${CORRECTED_PAYMENT}`,
     `Paid to ${MANUAL_PAYMENT}`,
     `Bill Payment of ${UTILITY_BILL}`,
-  ].map((text, index) => ['24/11/2026', `10:0${index}:00`, text, '', SAMPLE_BANK, '-3,300.00', String(700000000000 + index)]);
-  const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([header, ...rows]), 'Passbook Payment History');
-  return { name: 'payments.xlsx', mimeType: MIME, buffer: XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer };
+  ].map((details, index) => [details, String(700000000000 + index)]));
 }
 
 function transaction(page: Page, name: string) {
@@ -155,3 +160,68 @@ test('card credit, destination and import preview controls respect view only', a
   await expect(panel.getByRole('checkbox', { name: 'Mark as self-transfer' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Save 4 transactions' })).toBeDisabled();
 });
+
+test('a clearer duplicate turns an imported payment into a self-transfer', async ({ page }) => {
+  const drive = await mockDrive(page, await createCardActivityDatabase());
+  await page.goto('/import');
+  const reference = '800000000001';
+  const statement = (details: string, name: string) => paymentFile(name, [[details, reference]]);
+
+  await page.locator('input[type=file]').setInputFiles(statement('Paid to Axis Bank', 'paytm-first.xlsx'));
+  await page.getByRole('button', { name: 'Save 1 transaction' }).click();
+  await expect(page.getByText(/Saved 1 transaction/)).toBeVisible();
+  await expect.poll(() => drive.liveUploads.length).toBeGreaterThan(0);
+  const uploadsAfterFirstSave = drive.liveUploads.length;
+
+  await page.reload();
+  await page.locator('input[type=file]').setInputFiles(statement('Paid to Axis Credit Card Payment **1234', 'bank-later.xlsx'));
+  await page.getByRole('button', { name: 'Update 1 card payment' }).click();
+  await expect(page.getByText('Updated 1 already-imported transaction', { exact: true })).toBeVisible();
+  await expect.poll(() => drive.liveUploads.length).toBeGreaterThan(uploadsAfterFirstSave);
+
+  await page.reload();
+  await page.locator('.w-side').getByRole('link', { name: 'Activity', exact: true }).click();
+  const row = transaction(page, 'Axis Bank').locator('..');
+  await expect(row).toContainText('Self-transfer');
+});
+
+test('a loan-linked card credit keeps its loan controls beside the label', async ({ page }) => {
+  await mockDrive(page, await createCardActivityDatabase());
+  await page.goto('/transactions');
+  const panel = page.locator('.w-panel.is-open');
+  const received = page.locator('.sumstrip .stat-col').filter({ hasText: 'Received' });
+  await selectAccount(page, 'Account', SAMPLE_CARD);
+  await expect(received).toContainText('₹500.00');
+  await transaction(page, 'Card reward').click();
+
+  await panel.getByRole('button', { name: 'Money lent', exact: true }).click();
+  await panel.getByRole('radio', { name: 'New loan' }).click();
+  await panel.getByRole('textbox', { name: 'New person name' }).fill('Asha');
+  await panel.getByRole('button', { name: 'Add', exact: true }).click();
+  await panel.getByRole('button', { name: 'Create loan and add' }).click();
+
+  await expect(panel.getByRole('radio', { name: /^Received/ })).toBeChecked();
+  await expect(panel.getByText(/This credit is part of a loan/)).toBeVisible();
+  await expect(panel.getByText(/reduce net spending in the same way/)).toHaveCount(0);
+  await expect(received).toContainText('₹0.00');
+
+  await panel.getByRole('button', { name: 'Attached loan' }).click();
+  await panel.getByRole('button', { name: 'Remove from transaction' }).click();
+  await expect(panel.getByText(/reduce net spending in the same way/)).toBeVisible();
+  await expect(received).toContainText('₹500.00');
+});
+
+test('the card view export matches the card view totals', async ({ page }) => {
+  await mockDrive(page, await createCardActivityDatabase());
+  await page.goto('/transactions');
+  await selectAccount(page, 'Account', SAMPLE_CARD);
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('dialog', { name: 'Export to Excel' }).getByRole('button', { name: 'Export', exact: true }).click();
+  const book = XLSX.read(await readFile(await (await download).path()), { type: 'buffer' });
+
+  expect(XLSX.utils.sheet_to_json(book.Sheets.Summary).at(-1)).toMatchObject({
+    'Spent (₹)': 2700, 'Received (₹)': 500, 'Net spent (₹)': 2200,
+  });
+});
+

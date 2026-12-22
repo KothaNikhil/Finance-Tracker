@@ -1,12 +1,8 @@
-import { resolve } from 'node:path';
-import initSqlJs, { type Database as SqlJsDatabase } from 'sql.js';
-import { drizzle } from 'drizzle-orm/sql-js';
+import type { Database as SqlJsDatabase } from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
-import * as schema from '@finance-tracker/core/db/schema';
-import { configureDatabaseProvider, isBulkWriteActive, ReadOnlyError, setReadOnly } from '@finance-tracker/core/db/runtime';
+import { isBulkWriteActive, ReadOnlyError, setReadOnly } from '@finance-tracker/core/db/runtime';
 import type { FinanceDatabase } from '@finance-tracker/core/db/runtime';
-import { migrateSchema } from '@finance-tracker/core/db/migrations';
 import {
   DatabaseReplacedError, getCategoryIndex, IMPORT_STEP_ROWS, reconcileDuplicatesFromImport, revertImport,
   saveImportBatch, saveTransactions, setCardCreditLabel, setCardPaymentDestination, setTransactionPerson,
@@ -24,39 +20,11 @@ import type { NormalizedTxn } from '@finance-tracker/core/import/types';
 import { seedDatabase } from '@finance-tracker/core/db/seed-database';
 import { imports, loanAllocations, loans, people, transactions } from '@finance-tracker/core/db/schema';
 import { buildExportBytes } from './export-workbook';
+import { createDatabase, transaction, useDatabase } from './test-database';
 
 const NOW = '2026-01-02T10:00:00.000Z';
 let raw: SqlJsDatabase;
 let db: FinanceDatabase;
-
-async function createDatabase(): Promise<{ raw: SqlJsDatabase; db: FinanceDatabase }> {
-  const SQL = await initSqlJs({
-    locateFile: (file) => resolve(process.cwd(), '..', 'node_modules', 'sql.js', 'dist', file),
-    useOldExtensionFunctions: false,
-  });
-  const created = new SQL.Database();
-  migrateSchema({
-    execute: (sql) => created.run(sql),
-    all: <T>(sql: string) => {
-      const [result] = created.exec(sql);
-      if (!result) return [];
-      return result.values.map((values) => Object.fromEntries(
-        result.columns.map((column, index) => [column, values[index]]),
-      )) as T[];
-    },
-  });
-  return { raw: created, db: drizzle(created, { schema }) };
-}
-
-function useDatabase(next: FinanceDatabase) {
-  const metadata = new Map<string, string>();
-  configureDatabaseProvider(() => ({
-    db: next,
-    getMeta: (key) => metadata.get(key) ?? null,
-    setMeta: (key, value) => { metadata.set(key, value); },
-    deleteMeta: (key) => { metadata.delete(key); },
-  }));
-}
 
 beforeEach(async () => {
   ({ raw, db } = await createDatabase());
@@ -68,26 +36,6 @@ afterEach(() => {
   setReadOnly(false);
   raw.close();
 });
-
-function transaction(dedupeKey: string) {
-  return {
-    isoDate: '2026-01-02',
-    time: null,
-    paise: 12500,
-    direction: 'out' as const,
-    kind: 'paid' as const,
-    counterpartyName: 'Sample shop',
-    counterpartyVpa: null,
-    accountName: null,
-    rawDetails: 'Sample purchase',
-    rawTag: null,
-    remarks: null,
-    sourceRef: null,
-    orderId: null,
-    source: 'paytm' as const,
-    dedupeKey,
-  };
-}
 
 describe('card activity without bill linking', () => {
   const firstCard = 'Axis Bank Flipkart Visa Credit Card ••1234';
@@ -140,8 +88,7 @@ describe('card activity without bill linking', () => {
       const { bytes } = buildExportBytes(filter, 'Card activity');
       const workbook = XLSX.read(bytes, { type: 'array' });
       expect(XLSX.utils.sheet_to_json(workbook.Sheets.Summary)).toContainEqual({
-        Month: 'Total', 'Spent (₹)': 2000, 'Received (₹)': 0,
-        'Refunds (₹)': 500, 'Net spent (₹)': 1500, Transactions: 2,
+        Month: 'Total', 'Spent (₹)': 2000, 'Received (₹)': 500, 'Net spent (₹)': 1500, Transactions: 2,
       });
     }
 
@@ -188,9 +135,9 @@ describe('card activity without bill linking', () => {
 
     saveTransactions(rowsFromCard, 'card.pdf');
     setTransactionSelfTransfer(corrected.id, true);
-    setCardPaymentDestination(corrected.id, 'axis:1234');
+    setCardPaymentDestination(corrected.id, `account:${firstCard}`);
     expect(db.select().from(transactions).all().find((row) => row.id === corrected.id))
-      .toMatchObject({ direction: 'self', cardPaymentDestination: 'axis:1234', linkedImportId: null });
+      .toMatchObject({ direction: 'self', cardPaymentDestination: `account:${firstCard}`, linkedImportId: null });
     setTransactionSelfTransfer(corrected.id, false);
     expect(db.select().from(transactions).all().find((row) => row.id === corrected.id))
       .toMatchObject({ direction: 'out', cardPaymentDestination: null, linkedImportId: null });
@@ -204,7 +151,7 @@ describe('card activity without bill linking', () => {
       'bank', 'legacy', '2026-01-03')`, [cardImport.id]);
     const [first, second] = cardActivityOptions([firstCard, 'Axis Bank Rewards Credit Card ••1234']);
     expect(first.key).not.toBe(second.key);
-    expect([first.key, second.key]).not.toContain('axis:1234');
+    expect([...first.destinationKeys, ...second.destinationKeys]).not.toContain('axis:1234');
     const legacy = txnListQuery(db, { card: { ...first, includePayments: true }, direction: 'self' }, 20).all();
     expect(legacy.map((txn) => txn.dedupeKey)).toEqual(['legacy', 'mirror']);
     expect(legacy[0]).toMatchObject({ direction: 'out', transferRole: 'cc_payment', linkedImportId: cardImport.id });

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, type StyleProp, type TextStyle } from 'react-native';
 
 import { cardActivityOptions } from '@/core/analytics/card-activity';
-import type { TransactionRow } from '@/core/db/schema';
+import type { ImportRow, TransactionRow } from '@/core/db/schema';
 
 import { CardBillSheet } from '../card-bill-sheet';
 import { TransactionDetail, type TransactionDetailProps } from '../transaction-detail';
@@ -165,7 +165,8 @@ describe('TransactionDetail card activity', () => {
     const screen = await render(<TransactionDetail {...baseProps} txn={credit} {...actions} />);
     expect(screen.getByRole('tab', { name: 'Received', selected: true })).toBeTruthy();
     expect(screen.getByText('REWARD ADJUSTMENT')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Refund|Money Lent|Self-transfer/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Refund$|Self-transfer/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Money Lent', selected: false })).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Refund' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
@@ -177,6 +178,81 @@ describe('TransactionDetail card activity', () => {
     expect(actions.onSetCardCreditLabel).toHaveBeenCalledWith('Cashback');
     expect(actions.onSetRefund).not.toHaveBeenCalled();
     expect(actions.onManageMoneyLent).not.toHaveBeenCalled();
+  });
+
+  it('keeps loan details and controls on a card credit that is part of a loan', async () => {
+    const actions = handlers();
+    const linked = {
+      label: 'One loan · Asha · Trip',
+      detailLines: ['Received · ₹2,000.00'],
+      excluded: true,
+      countablePaise: 0,
+    };
+    const screen = await render(
+      <TransactionDetail
+        {...baseProps}
+        txn={{ ...credit, loanId: 1, transferRole: 'repaid_to_me' }}
+        moneyLent={linked}
+        {...actions}
+      />,
+    );
+
+    expect(screen.getByRole('tab', { name: 'Received', selected: true })).toBeTruthy();
+    expect(screen.getByText(/This credit is part of a loan/)).toBeTruthy();
+    expect(screen.queryByText(/lower net spending/)).toBeNull();
+    expect(screen.queryByText('Offsets spending')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Money Lent', selected: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: `Manage Money Lent: ${linked.label}` }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Details' }));
+    await fireEvent.press(screen.getByRole('button', { name: `Manage Money Lent: ${linked.label}` }));
+    expect(actions.onManageMoneyLent).toHaveBeenCalledTimes(2);
+  });
+
+  it('compares the linked payment with the amount due on an old bill link', async () => {
+    const sheet = (paymentPaise: number, totalDuePaise: number | null) => (
+      <CardBillSheet
+        visible
+        statement={{ id: 7, sourceLabel: 'August statement', totalDuePaise } as ImportRow}
+        items={[txn({ id: 1, source: 'cc', paise: 90_000 }), { ...credit, id: 2, paise: 15_000 }]}
+        paymentPaise={paymentPaise}
+        loading={false}
+        error={false}
+        onRetry={jest.fn()}
+        onPressItem={jest.fn()}
+        onClose={jest.fn()}
+      />
+    );
+    const screen = await render(sheet(80_000, 100_000));
+    expect(screen.getByText('₹1,000.00')).toBeTruthy();
+    expect(screen.getByText('₹800.00')).toBeTruthy();
+    expect(screen.getByText('−₹200.00')).toBeTruthy();
+    expect(screen.getByText('Payment is ₹200.00 below the statement due')).toBeTruthy();
+    expect(screen.getByText('1 purchase · 1 credit · Itemised net ₹750.00')).toBeTruthy();
+
+    await screen.rerender(sheet(120_000, 100_000));
+    expect(screen.getByText('+₹200.00')).toBeTruthy();
+    expect(screen.getByText('Payment is ₹200.00 above the statement due')).toBeTruthy();
+
+    await screen.rerender(sheet(100_000, 100_000));
+    expect(screen.getByText('Payment matches statement due')).toBeTruthy();
+
+    await screen.rerender(sheet(100_000, null));
+    expect(screen.getByText('Unavailable')).toBeTruthy();
+    expect(screen.getByText('Statement due is unavailable')).toBeTruthy();
+  });
+
+  it('shows an automatic card number match as the selected destination', async () => {
+    const actions = handlers();
+    const screen = await render(
+      <TransactionDetail
+        {...baseProps}
+        txn={txn({ source: 'bank', direction: 'self', originalDirection: 'out', cardPaymentDestination: 'axis:1234' })}
+        {...actions}
+      />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Destination card: Axis Credit Card •1234' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Axis Credit Card •1234', selected: true }));
+    expect(actions.onSetCardPaymentDestination).not.toHaveBeenCalled();
   });
 
   it('shows the card-side payment as a self-transfer without counting controls', async () => {
@@ -211,7 +287,7 @@ describe('TransactionDetail card activity', () => {
     const destination = screen.getByRole('button', { name: 'Destination card: Axis Credit Card •1234' });
     await fireEvent.press(destination);
     await fireEvent.press(screen.getByRole('button', { name: 'Axis Credit Card •4321' }));
-    expect(actions.onSetCardPaymentDestination).toHaveBeenLastCalledWith('axis:4321');
+    expect(actions.onSetCardPaymentDestination).toHaveBeenLastCalledWith('account:Axis Credit Card •4321');
 
     await fireEvent.press(destination);
     await fireEvent.press(screen.getByRole('button', { name: 'Unknown card' }));
@@ -265,6 +341,7 @@ describe('TransactionDetail card activity', () => {
           { ...credit, id: 3, transferRole: 'cc_payment_received', counterpartyName: 'PAYMENT RECEIVED' },
           ...Array.from({ length: 5 }, (_, i) => txn({ id: i + 4, source: 'cc', counterpartyName: `Purchase ${i}` })),
         ]}
+        paymentPaise={0}
         loading={false}
         error={false}
         onRetry={jest.fn()}
