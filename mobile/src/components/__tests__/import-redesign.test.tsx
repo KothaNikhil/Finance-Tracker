@@ -178,6 +178,7 @@ describe('guided import components', () => {
         onBack={jest.fn()}
         onCancel={jest.fn()}
         onSave={onSave}
+        onSetCardPayment={jest.fn()}
       />,
     );
 
@@ -197,7 +198,8 @@ describe('guided import components', () => {
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
-  it('opens a read-only detail for a preview row that has no stored record yet', async () => {
+  it('opens details for a preview row and offers a card payment correction', async () => {
+    const onSetCardPayment = jest.fn();
     const screen = await render(
       <ImportPreview
         fileName="Paytm_Aug_2026.xlsx"
@@ -209,6 +211,7 @@ describe('guided import components', () => {
         onBack={jest.fn()}
         onCancel={jest.fn()}
         onSave={jest.fn()}
+        onSetCardPayment={onSetCardPayment}
       />,
     );
 
@@ -219,12 +222,46 @@ describe('guided import components', () => {
     expect(screen.getByText('PARSED FROM THE STATEMENT')).toBeTruthy();
     expect(screen.getByText('Paid to Corner Store')).toBeTruthy();
     expect(screen.getByText('Flagged for review')).toBeTruthy();
-    expect(
-      screen.getByText(/Nothing here is saved yet, so it cannot be edited/),
-    ).toBeTruthy();
+    expect(screen.getByText(/Nothing is saved yet/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Mark as card payment' }));
+    expect(onSetCardPayment).toHaveBeenCalledWith(UNSURE_TXN.dedupeKey, true);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByText('PARSED FROM THE STATEMENT')).toBeNull();
+  });
+
+  it('shows a card statement payment as a transfer even though the row is a credit', async () => {
+    const payment: NormalizedTxn = {
+      ...TXN,
+      accountName: 'Axis Credit Card ••1234',
+      counterpartyName: null,
+      rawDetails: 'BBPS Payment Received',
+      direction: 'in',
+      ledgerSide: 'credit',
+      kind: 'billpay',
+      source: 'cc',
+      transferRole: 'cc_payment_received',
+    };
+    const screen = await render(
+      <ImportPreview
+        fileName="Axis_Aug_2026.pdf"
+        sourceName="Axis Credit Card"
+        preview={{ ...PREVIEW, source: 'cc', newTxns: [payment] }}
+        dryRun={{ ...DRY_RUN, rows: [{ ...DRY_RUN.rows[0], txn: payment }] }}
+        saving={false}
+        error={null}
+        onBack={jest.fn()}
+        onCancel={jest.fn()}
+        onSave={jest.fn()}
+        onSetCardPayment={jest.fn()}
+      />,
+    );
+
+    await fireEvent.press(screen.getByRole('button', { name: 'BBPS Payment Received, ₹450.00, Self-transfer' }));
+    expect(screen.getAllByText('⇄₹450.00')).toHaveLength(2);
+    expect(screen.getByText('Axis Credit Card ••1234')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mark as card payment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Not a card payment' })).toBeNull();
   });
 
   it('reports the save on the review step and offers no cancel there', async () => {

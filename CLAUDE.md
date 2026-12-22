@@ -55,8 +55,27 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 - Store money as whole paise (integers). Use the helpers in `core/domain/money.ts`.
 - Schema changes go in `core/db/schema.ts` and `migrations.ts`, with a higher
   `CURRENT_SCHEMA_VERSION`. An app that is older than the file refuses to open it, so plan to release
-  both apps.
+  both apps. Phone restore and Drive save also refuse a newer file (`assertSupportedSchemaVersion`,
+  `sqliteFileSchemaVersion`). Phone builds older than this guard drop new columns, so update every
+  phone before the website writes a newer schema (`docs/BUILD.md`).
 - Never commit real statements. `Refernce sample data/` (spelled that way) is ignored by git.
+- Card bill payments are ordinary self-transfers with an optional card destination, never a new
+  statement link. `import/card-payments.ts` projects the same classification in preview and save
+  after dedupe. `analytics/card-activity.ts` handles card identity, labels and Activity scope.
+- The same payment can arrive from two files. `shareCardPaymentEvidence` covers one batch;
+  `cardPaymentFromDuplicate` covers later imports, but only while `card_payment_undecided` is set.
+  Any repository write that records a user's choice about such a row must spread `USER_DECIDED`.
+- A chosen card is stored as `account:<statement name>`. `axis:<last4>` comes only from a bank
+  description and matches only while one card has that number. Match with `destinationKeys`.
+- Card credit labels do not change `isRefund`, which still controls the spending offset. Keep
+  legacy links read-only and preserve the original counting flags on old rows. A card credit keeps
+  its counting chips (self-transfer, offset, Money lent); a loan decides how much of it counts.
+- A card payment choice made on the import preview also applies to a row that became a duplicate
+  before Save: pass the duplicates through the same override before reconciling them.
+- Chosen behaviour, keep it: reverting a later import keeps the self-transfer mark it added to an
+  earlier row, and a statement with no readable card name groups with the only named card that has
+  its last four digits.
+- A card view export (`cardView`) has Spent, Received (card credits) and Net spent, like Activity.
 
 **View only (edit lock)**
 - One device edits at a time. Others are view only.
@@ -123,7 +142,5 @@ Trust the code over these. Delete a line once it is fixed.
 - `docs/WEB_PLAN.md`: lists Tailwind, but the site uses plain CSS. The §2 diagram shows an `If-Match` upload, but Drive v3 does not support that.
 - `packages/core/src/README.md`: lists `aggregate/` (now `analytics/`), leaves out newer folders, and
   calls the website a future idea.
-- `mobile/CLAUDE.md`: its `src/core/...` and `src/services/db/repository.ts` paths moved to
-  `packages/core/src/categorize/` and `packages/core/src/db/repository.ts`.
 - `mobile/README.md`: still the Expo starter text.
 - `ios-build.yml`: last run in August 2026, before the move to workspaces. It may need fixes.

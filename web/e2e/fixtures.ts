@@ -121,6 +121,49 @@ function scalar(raw: Database, sql: string, params: (string | number | null)[] =
   }
 }
 
+export const SAMPLE_CARD = 'Axis Credit Card ••1234';
+export const SAMPLE_OTHER_CARD = 'Axis Credit Card ••5678';
+export const SAMPLE_BANK = 'HDFC Bank - 09';
+
+export async function createCardActivityDatabase(): Promise<Uint8Array> {
+  const raw = await createEmptyDatabase();
+  const createdAt = '2026-11-25T10:00:00.000Z';
+  raw.run(`INSERT INTO imports (id, source_label, imported_at, card_last4, statement_month, total_due_paise)
+    VALUES (1, 'November Axis statement.pdf', ?, '1234', '2026-11', 330000),
+           (2, 'October Axis statement.pdf', ?, '1234', '2026-10', 100000),
+           (3, 'November other Axis card.pdf', ?, '5678', '2026-11', 50000)`, [createdAt, createdAt, createdAt]);
+  function insert(row: {
+    name: string; paise: number; date: string; direction: 'in' | 'out' | 'self';
+    card?: string; statement?: number; refund?: boolean; rawDetails?: string;
+    destination?: string; legacyLink?: number; role?: string;
+  }) {
+    raw.run(`INSERT INTO transactions (iso_date, counterparty_name, account_name, raw_details, paise, direction, original_direction,
+      source, kind, is_refund, import_id, linked_import_id, card_payment_destination, transfer_role, dedupe_key, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+      row.date, row.name, row.card ?? SAMPLE_BANK, row.rawDetails ?? row.name, row.paise, row.direction, row.direction === 'self' ? 'out' : null,
+      row.card ? 'cc' : 'bank', row.refund ? 'refund' : 'paid', Number(row.refund ?? false),
+      row.statement ?? null, row.legacyLink ?? null, row.destination ?? null, row.role ?? null, row.name, createdAt,
+    ]);
+  }
+  insert({ name: 'November purchase', date: '2026-11-12', paise: 200000, direction: 'out', card: SAMPLE_CARD, statement: 1 });
+  insert({ name: 'Card reward', rawDetails: 'ORIGINAL CARD REWARD ADJUSTMENT', date: '2026-11-15', paise: 50000, direction: 'in', card: SAMPLE_CARD, statement: 1, refund: true });
+  insert({ name: 'Payment received', date: '2026-11-05', paise: 330000, direction: 'in', card: SAMPLE_CARD, statement: 1, role: 'cc_payment_received' });
+  insert({ name: 'October purchase', date: '2026-10-12', paise: 70000, direction: 'out', card: SAMPLE_CARD, statement: 2 });
+  insert({ name: 'Other card purchase', date: '2026-11-14', paise: 50000, direction: 'out', card: SAMPLE_OTHER_CARD, statement: 3 });
+  insert({ name: 'Known card payment', date: '2026-11-04', paise: 330000, direction: 'self', destination: 'axis:1234' });
+  insert({ name: 'Unknown card payment', date: '2026-11-03', paise: 330000, direction: 'self' });
+  insert({ name: 'Legacy payment', date: '2026-11-02', paise: 100000, direction: 'out', legacyLink: 2, role: 'cc_payment' });
+  insert({ name: 'Ordinary income', date: '2026-11-01', paise: 90000, direction: 'in' });
+  insert({ name: 'Money borrowed', date: '2026-11-01', paise: 30000, direction: 'in', role: 'borrowed' });
+  insert({ name: 'Loan payment with interest', date: '2026-11-01', paise: 410000, direction: 'out', role: 'repaid_by_me' });
+  raw.run(`INSERT INTO loans (id, name, person_id, kind, created_at, updated_at)
+    VALUES (1, 'Test loan', (SELECT MIN(id) FROM people), 'borrowed', ?, ?)`, [createdAt, createdAt]);
+  const loanPayment = scalar(raw, 'SELECT id FROM transactions WHERE dedupe_key = ?', ['Loan payment with interest']);
+  raw.run(`INSERT INTO loan_allocations (txn_id, loan_id, part, paise, created_at)
+    VALUES (?, 1, 'repayment', 400000, ?), (?, 1, 'interest', 10000, ?)`, [loanPayment, createdAt, loanPayment, createdAt]);
+  return finish(raw);
+}
+
 /**
  * A year of realistic data shaped like the approved website mocks (ui-mocks/web/assets/web.js),
  * so app screenshots can be compared with the mock screenshots.

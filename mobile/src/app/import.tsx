@@ -56,8 +56,10 @@ import { TransactionList } from '@/components/transaction-list';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Opacity, Radius, Spacing } from '@/constants/theme';
 import type { MonthKey, TxnFilter } from '@/core/analytics';
+import type { CategoryIndex, LearnedRule } from '@/core/categorize/types';
 import type { TransactionRow } from '@/core/db/schema';
 import { readCardStatementMeta } from '@/core/import/adapters/axis-cc';
+import { setImportCardPayment } from '@/core/import/card-payments';
 import { IMPORT_ADAPTERS, IMPORT_FORMATS } from '@/core/import/formats';
 import { decryptWorkbook, isEncryptedWorkbook, WrongPasswordError } from '@/core/import/decrypt';
 import { isEncryptedPdf, pdfFileKey } from '@/core/import/pdf/decrypt-pdf';
@@ -69,7 +71,7 @@ import {
   type ImportDryRun,
   type ImportPreview as ImportPreviewData,
 } from '@/core/import/pipeline';
-import type { RawRow, SheetLike } from '@/core/import/types';
+import type { NormalizedTxn, RawRow, SheetLike } from '@/core/import/types';
 import { parseXlsxBytes } from '@/core/import/xlsx';
 import { useBusyAction } from '@/hooks/use-busy-action';
 import { useTheme } from '@/hooks/use-theme';
@@ -142,6 +144,20 @@ interface PreparedImport {
   preview: ImportPreviewData;
   dryRun: ImportDryRun;
   cardMeta: CardStatementMeta | null;
+  categoryIndex: CategoryIndex;
+  learnedRules: readonly LearnedRule[];
+  cardPaymentOverrides: ReadonlyMap<string, boolean>;
+}
+
+function applyCardPaymentOverrides(
+  txns: NormalizedTxn[],
+  overrides: ReadonlyMap<string, boolean>,
+): NormalizedTxn[] {
+  if (overrides.size === 0) return txns;
+  return txns.map((txn) => {
+    const isPayment = overrides.get(txn.dedupeKey);
+    return isPayment === undefined ? txn : setImportCardPayment(txn, isPayment);
+  });
 }
 
 export default function ImportScreen() {
@@ -215,7 +231,9 @@ export default function ImportScreen() {
     // Reads current dedupe/category snapshots, but deliberately performs no writes. Save re-runs
     // dedupe from the original parsed sheets so this preview can safely become stale.
     const preview = runImport(sheets, IMPORT_ADAPTERS, getExistingDedupeKeys());
-    const dryRun = dryRunImportPreview(preview, getCategoryIndex(), getLearnedRules());
+    const categoryIndex = getCategoryIndex();
+    const learnedRules = getLearnedRules();
+    const dryRun = dryRunImportPreview(preview, categoryIndex, learnedRules);
     const format = IMPORT_FORMATS.find((item) => item.adapter.detect(sheets));
     const sourceName = format?.name ?? (preview.source === 'cc' ? 'Credit card statement' : 'Statement');
     const cardMeta =
@@ -226,7 +244,10 @@ export default function ImportScreen() {
     ilog(
       `preview: source=${preview.source} rows=${preview.totalRows} new=${preview.newTxns.length} dupes=${preview.duplicates.length} review=${dryRun.reviewCount}`,
     );
-    setPrepared({ sheets, fileName, sourceName, preview, dryRun, cardMeta });
+    setPrepared({
+      sheets, fileName, sourceName, preview, dryRun, cardMeta, categoryIndex, learnedRules,
+      cardPaymentOverrides: new Map(),
+    });
     setSaved(null);
     setInlineError(null);
     setFlowState('preview');
@@ -429,8 +450,19 @@ export default function ImportScreen() {
     setFlowState('pick');
   }, []);
 
+  const onSetCardPayment = useCallback((dedupeKey: string, isPayment: boolean) => {
+    if (viewOnly || operation === 'saving') return;
+    setPrepared((current) => {
+      if (!current) return current;
+      const cardPaymentOverrides = new Map(current.cardPaymentOverrides).set(dedupeKey, isPayment);
+      const newTxns = applyCardPaymentOverrides(current.preview.newTxns, cardPaymentOverrides);
+      const dryRun = dryRunImportPreview({ newTxns }, current.categoryIndex, current.learnedRules);
+      return { ...current, dryRun, cardPaymentOverrides };
+    });
+  }, [operation, viewOnly]);
+
   const onSaveAndReview = useCallback(async () => {
-    if (!prepared || operation === 'saving') return;
+    if (!prepared || viewOnly || operation === 'saving') return;
     setFlowState('saving');
     setOperation('saving');
     setInlineError(null);
@@ -444,11 +476,13 @@ export default function ImportScreen() {
         getExistingDedupeKeys(),
       );
       const addedCount = saveTransactions(
-        finalPreview.newTxns,
+        applyCardPaymentOverrides(finalPreview.newTxns, prepared.cardPaymentOverrides),
         prepared.fileName,
         prepared.cardMeta,
       );
-      const reconciled = reconcileDuplicatesFromImport(finalPreview.duplicates);
+      const reconciled = reconcileDuplicatesFromImport(
+        applyCardPaymentOverrides(finalPreview.duplicates, prepared.cardPaymentOverrides),
+      );
 
       clearPendingImport();
       lockedBytesRef.current = null;
@@ -474,7 +508,7 @@ export default function ImportScreen() {
     } finally {
       setOperation(null);
     }
-  }, [operation, prepared]);
+  }, [operation, prepared, viewOnly]);
 
   const onDoneReview = useCallback(() => {
     clearPendingImport();
@@ -780,6 +814,7 @@ export default function ImportScreen() {
             onBack={onCancelPreview}
             onCancel={onCancelPreview}
             onSave={() => void onSaveAndReview()}
+            onSetCardPayment={onSetCardPayment}
           />
         ) : reviewOpen ? (
           <TransactionList

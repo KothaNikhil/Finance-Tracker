@@ -31,8 +31,9 @@ A local-first Android and iPhone app (Expo / React Native) that replaces a yearl
 - **Statement import** — Paytm UPI (`.xlsx`), Axis Bank, Karur Vysya Bank, and SBI (`.xls` / `.xlsx`), plus password-protected Axis credit-card PDFs. Detection is automatic; overlapping files are de-duplicated before save.
 - **Preview then save** — totals, duplicates, skipped rows, and suggested categories are shown first. Nothing is written until you confirm. The last import can be reverted as a batch.
 - **Auto-categorization** — merchant rules, Paytm tags, and learned edits pick a category and sub-category. Low-confidence rows are flagged **Needs review**.
-- **Honest totals** — self-transfers are excluded from spend and income; refunds offset spending; a linked credit-card bill is counted once.
+- **Honest totals** — self-transfers, including credit-card bill payments, are excluded from spending and income. Card purchases count as spending, and card credits reduce net spent.
 - **Home and Activity** — month/year net spent, category breakdown, search and filters, and a filtered Excel export.
+- **Card activity** — view one card's statement rows with or without known bank payments to that card. Label a credit **Received**, **Refund**, or **Cashback** without matching it to a purchase.
 - **Lending** — informal loans with people, principal / repayment / interest, split allocations across loans, and close / reopen.
 - **Settings** — categories, payment modes, people, light / dark / system appearance, biometric app lock, local backup, Google Drive sync / restore, and the edit lock status (Take over / View only).
 
@@ -139,7 +140,9 @@ Axis credit-card statements are always password-protected. Enter the password fr
 
 ### Totals look “wrong” after a card bill or transfer
 
-Self-transfers never count as spend or income. A bank payment linked to a credit-card statement is excluded so the statement’s purchases are not double-counted; an **unlinked** bill payment still counts. Refunds apply only to eligible incoming rows.
+New bank payments clearly identified as credit-card bill payments are marked **Self-transfer** without a statement link. If a payment isn't recognized, mark it in the import preview or in Activity. Import the card statement to see the actual purchases. Both the bank payment and the card's payment-received line are excluded from totals. Existing links and historical transactions stay as they are.
+
+Card credits reduce net spent in the period they appear and aren't income. Changing a credit's label doesn't change the totals.
 
 ### Import saved nothing / empty batch
 

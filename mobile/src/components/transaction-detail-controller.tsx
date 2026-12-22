@@ -12,26 +12,23 @@
 import { useMemo, useState } from 'react';
 
 import { AddToMoneyLentSheet, type LoanChoice } from '@/components/add-to-money-lent-sheet';
-import { CardBillSheet, cardStatementLabel } from '@/components/card-bill-sheet';
+import { CardBillSheet } from '@/components/card-bill-sheet';
 import { CategoryPicker } from '@/components/category-picker';
 import { lendingRowLabel, type LendingLoanRef } from '@/components/lending-row-label';
 import { TransactionDetail } from '@/components/transaction-detail';
 import type { MoneyLentSummary } from '@/components/transaction-counting-actions';
-import type { ImportRow, TransactionRow } from '@/core/db/schema';
+import type { TransactionRow } from '@/core/db/schema';
 import { isTransferRole, loanFlowLabel, loanFlowOf, loanPartOf, roleLabel, type LoanPart } from '@/core/lending/roles';
 import { formatINR } from '@/core/domain/money';
 import { firstText } from '@/core/domain/text';
+import { useBusyAction } from '@/hooks/use-busy-action';
+import { useCardActivityOptions } from '@/hooks/use-card-activity-options';
 import { useLoans } from '@/hooks/use-lending';
 import { useLiveQuery } from '@/hooks/use-live-query';
 import { useCategoryIndex, useLists } from '@/hooks/use-reference-data';
 import { useTransactionDetail } from '@/hooks/use-transaction-detail';
 import { getDb } from '@/services/db/database';
-import {
-  cardStatementByIdQuery,
-  cardStatementItemsQuery,
-  cardStatementsQuery,
-  matchingCardStatementsQuery,
-} from '@/services/db/queries/cards';
+import { cardStatementByIdQuery, cardStatementItemsQuery } from '@/services/db/queries/cards';
 import { allocationsForTxnQuery } from '@/services/db/queries/lending';
 import { txnByIdQuery } from '@/services/db/queries/transactions';
 import {
@@ -44,27 +41,31 @@ import {
   createLoan,
   deleteTransaction,
   detachTransactionFromLoan,
-  linkTxnToCardStatement,
   recategorizeTransaction,
+  setCardCreditLabel,
+  setCardPaymentDestination,
   setTransactionCategory,
   setTransactionNote,
   setTransactionRefund,
   setTransactionSelfTransfer,
   splitTransactionAcrossLoans,
-  unlinkCardStatement,
 } from '@/services/db/repository';
+import { useViewOnly } from '@/services/drive/edit-session';
 
 export function TransactionDetailController() {
   const { openId, openTxn, close, noteEdited, clearLastEdited } = useTransactionDetail();
   const db = getDb();
+  const viewOnly = useViewOnly();
+  const { options: cards, error: cardsError, retry: retryCards } = useCardActivityOptions();
+  const { busy: savingCard, run: runCardWrite } = useBusyAction('Could not save card details');
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [moneyLentOpen, setMoneyLentOpen] = useState(false);
-  const [cardBillOpen, setCardBillOpen] = useState(false);
+  const [legacyStatementOpen, setLegacyStatementOpen] = useState(false);
 
   // Resolve the open transaction by id — live, so category/loan edits refresh the sheet in place.
   const { data } = useLiveQuery(txnByIdQuery(db, openId ?? -1), [openId]);
-  const txn = (data?.[0] as TransactionRow | undefined) ?? null;
+  const txn = data?.find((row) => row.id === openId) ?? null;
 
   // Split slices for this transaction (empty unless it's split across loans).
   const { data: allocData } = useLiveQuery(allocationsForTxnQuery(db, openId ?? -1), [openId]);
@@ -148,19 +149,12 @@ export function TransactionDetailController() {
         }
       : null;
 
-  // --- Credit-card bill linking ---
-  // All imported card statements (for manual picking), the statement this txn is linked to (if any),
-  // that statement's card spends, and statements whose Total Payment Due matches this txn (suggested).
-  const { data: cardStmtData } = useLiveQuery(cardStatementsQuery(db), []);
-  const cardStatements = (cardStmtData ?? []) as ImportRow[];
+  // Legacy links are only shown as statement details. New payments do not link to an import.
   const linkedImportId = txn?.linkedImportId ?? null;
   const { data: linkedData } = useLiveQuery(cardStatementByIdQuery(db, linkedImportId ?? -1), [linkedImportId]);
-  const linkedStatement = (linkedData?.[0] as ImportRow | undefined) ?? null;
-  const { data: itemData } = useLiveQuery(cardStatementItemsQuery(db, linkedImportId ?? -1), [linkedImportId]);
-  const cardItems = (itemData ?? []) as TransactionRow[];
-  const { data: matchData } = useLiveQuery(matchingCardStatementsQuery(db, txn?.paise ?? -1), [txn?.paise ?? -1]);
-  const matchingStatements = (matchData ?? []) as ImportRow[];
-  const suggestedIds = matchingStatements.map((s) => s.id);
+  const linkedStatement = linkedData?.find((row) => row.id === linkedImportId) ?? null;
+  const linkedItems = useLiveQuery(cardStatementItemsQuery(db, linkedImportId ?? -1), [linkedImportId]);
+  const statementItems = linkedItems.data?.filter((row) => row.importId === linkedImportId) ?? [];
 
   // The import batch that originally produced this transaction. This is separate from a linked
   // card statement: a bank payment can originate in one import and link to another.
@@ -169,25 +163,19 @@ export function TransactionDetailController() {
     cardStatementByIdQuery(db, provenanceImportId ?? -1),
     [provenanceImportId],
   );
-  const provenance = (provenanceData?.[0] as ImportRow | undefined) ?? null;
-
-  // Show the section for an already-linked row, or a money-out row once any card statement exists.
-  const cardBillEligible =
-    txn != null && (linkedImportId != null || (txn.direction === 'out' && cardStatements.length > 0));
-  const cardBillLabel = linkedStatement ? cardStatementLabel(linkedStatement) : null;
-  const cardBillSuggestion = !linkedStatement && matchingStatements.length > 0 ? cardStatementLabel(matchingStatements[0]) : null;
+  const provenance = provenanceData?.find((row) => row.id === provenanceImportId) ?? null;
 
   const closeAll = () => {
     close();
     setPickerOpen(false);
     setMoneyLentOpen(false);
-    setCardBillOpen(false);
+    setLegacyStatementOpen(false);
   };
 
   return (
     <>
       <TransactionDetail
-        visible={txn !== null && !pickerOpen && !moneyLentOpen && !cardBillOpen}
+        visible={txn !== null && !pickerOpen && !moneyLentOpen && !legacyStatementOpen}
         txn={txn}
         categoryLabel={txn ? categoryLabelFor(txn, index.byId, subNames) : null}
         paymentModeName={txn?.paymentModeId != null ? (pmNames.get(txn.paymentModeId) ?? null) : null}
@@ -195,13 +183,25 @@ export function TransactionDetailController() {
         lendingTitle={lendingLabel?.title ?? null}
         provenance={provenance}
         moneyLent={moneyLent}
-        cardBillLinked={linkedImportId != null}
-        cardBillLabel={cardBillLabel}
-        cardSpendCount={cardItems.length}
-        cardBillSuggestion={cardBillSuggestion}
-        hasCardStatements={cardStatements.length > 0}
-        onManageCardBill={() => {
-          if (cardBillEligible) setCardBillOpen(true);
+        linkedStatement={linkedStatement}
+        onOpenLinkedStatement={() => setLegacyStatementOpen(true)}
+        cards={cards}
+        cardOptionsUnavailable={cardsError != null}
+        onRetryCards={retryCards}
+        savingCard={savingCard}
+        onSetCardCreditLabel={(label) => {
+          if (viewOnly || !txn) return;
+          void runCardWrite(() => {
+            setCardCreditLabel(txn.id, label);
+            noteEdited(txn.id);
+          });
+        }}
+        onSetCardPaymentDestination={(key) => {
+          if (viewOnly || !txn) return;
+          void runCardWrite(() => {
+            setCardPaymentDestination(txn.id, key);
+            noteEdited(txn.id);
+          });
         }}
         onSaveNote={(note, recategorize) => {
           if (openId != null) {
@@ -268,7 +268,6 @@ export function TransactionDetailController() {
         onCreateLoan={(input) => createLoan(input)}
         onAttach={(loanId, part) => {
           if (openId != null) {
-            if (txn?.linkedImportId != null) unlinkCardStatement(openId);
             attachTransactionToLoan(openId, loanId, part);
             noteEdited(openId);
           }
@@ -276,7 +275,6 @@ export function TransactionDetailController() {
         }}
         onSplit={(allocs) => {
           if (openId != null) {
-            if (txn?.linkedImportId != null) unlinkCardStatement(openId);
             splitTransactionAcrossLoans(openId, allocs);
             noteEdited(openId);
           }
@@ -292,34 +290,22 @@ export function TransactionDetailController() {
         onClose={() => setMoneyLentOpen(false)}
       />
 
-      <CardBillSheet
-        visible={txn !== null && cardBillOpen}
-        linkedImportId={linkedImportId}
-        linkedStatement={linkedStatement}
-        items={cardItems}
-        statements={cardStatements}
-        suggestedIds={suggestedIds}
-        paymentPaise={txn?.paise ?? 0}
-        onLink={(importId) => {
-          if (openId != null) {
-            linkTxnToCardStatement(openId, importId);
-            noteEdited(openId);
-          }
-          setCardBillOpen(false);
-        }}
-        onUnlink={() => {
-          if (openId != null) {
-            unlinkCardStatement(openId);
-            noteEdited(openId);
-          }
-          setCardBillOpen(false);
-        }}
-        onPressSpend={(spendId) => {
-          setCardBillOpen(false);
-          openTxn(spendId); // jump the app-wide sheet to the selected card spend
-        }}
-        onClose={() => setCardBillOpen(false)}
-      />
+      {linkedImportId != null && legacyStatementOpen ? (
+        <CardBillSheet
+          visible
+          statement={linkedStatement}
+          items={statementItems}
+          paymentPaise={txn?.paise ?? 0}
+          loading={linkedItems.updatedAt == null}
+          error={linkedItems.error != null}
+          onRetry={linkedItems.retry}
+          onPressItem={(id) => {
+            setLegacyStatementOpen(false);
+            openTxn(id);
+          }}
+          onClose={() => setLegacyStatementOpen(false)}
+        />
+      ) : null}
 
       <CategoryPicker
         visible={txn !== null && pickerOpen}

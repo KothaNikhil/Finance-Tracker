@@ -1,32 +1,12 @@
-import type { ImportRow, TransactionRow } from '@/core/db/schema';
+import type { TransactionRow } from '@/core/db/schema';
 
-import {
-  partitionCardStatements,
-  reconcileCardBill,
-  summarizeCardStatementActivity,
-} from '../card-bill-model';
+import { reconcileCardBill, summarizeCardStatementActivity } from '../card-bill-model';
 
-const transaction = (
-  id: number,
-  direction: 'in' | 'out',
-  paise: number,
-  transferRole: string | null = null,
-) =>
-  ({
-    id,
-    direction,
-    paise,
-    transferRole,
-  }) as TransactionRow;
+const transaction = (id: number, direction: 'in' | 'out', paise: number, transferRole: string | null = null) =>
+  ({ id, direction, paise, transferRole }) as TransactionRow;
 
-const statement = (id: number) =>
-  ({
-    id,
-    sourceLabel: `Statement ${id}`,
-  }) as ImportRow;
-
-describe('card bill state model', () => {
-  it('reconciles statement due against the linked bank payment', () => {
+describe('old card bill link details', () => {
+  it('compares the linked payment with the statement due', () => {
     expect(reconcileCardBill(1_842_000, 1_842_000)).toEqual({
       statementDuePaise: 1_842_000,
       linkedPaymentPaise: 1_842_000,
@@ -34,15 +14,11 @@ describe('card bill state model', () => {
       matched: true,
     });
     expect(reconcileCardBill(1_842_000, 1_800_000).differencePaise).toBe(-42_000);
-    expect(reconcileCardBill(null, 1_842_000)).toEqual({
-      statementDuePaise: null,
-      linkedPaymentPaise: 1_842_000,
-      differencePaise: null,
-      matched: false,
-    });
+    expect(reconcileCardBill(1_842_000, 1_900_000).differencePaise).toBe(58_000);
+    expect(reconcileCardBill(null, 1_842_000)).toMatchObject({ differencePaise: null, matched: false });
   });
 
-  it('keeps purchases and refunds while excluding both bill-payment legs', () => {
+  it('keeps purchases and credits while excluding both bill-payment entries', () => {
     const result = summarizeCardStatementActivity([
       transaction(1, 'out', 459_900),
       transaction(2, 'out', 92_000),
@@ -52,19 +28,6 @@ describe('card bill state model', () => {
     ]);
 
     expect(result.items.map((item) => item.id)).toEqual([1, 2, 3]);
-    expect(result.purchaseCount).toBe(2);
-    expect(result.refundCount).toBe(1);
-    expect(result.purchasePaise).toBe(551_900);
-    expect(result.refundPaise).toBe(123_000);
-    expect(result.netPaise).toBe(428_900);
-  });
-
-  it('promotes amount matches without dropping any other statement', () => {
-    const statements = [statement(3), statement(2), statement(1)];
-    const result = partitionCardStatements(statements, [2]);
-
-    expect(result.suggested.map((item) => item.id)).toEqual([2]);
-    expect(result.others.map((item) => item.id)).toEqual([3, 1]);
-    expect([...result.suggested, ...result.others].map((item) => item.id).sort()).toEqual([1, 2, 3]);
+    expect(result).toMatchObject({ purchaseCount: 2, creditCount: 1, netPaise: 428_900 });
   });
 });

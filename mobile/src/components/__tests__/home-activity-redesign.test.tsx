@@ -139,6 +139,9 @@ describe('Home and Activity redesign controls', () => {
       loanId: null,
       importId: 1,
       linkedImportId: null,
+      cardCreditLabel: null,
+      cardPaymentDestination: null,
+      cardPaymentUndecided: false,
       rawDetails: 'Transfer',
       rawTag: null,
       remarks: null,
@@ -156,11 +159,51 @@ describe('Home and Activity redesign controls', () => {
     const screen = await render(
       <TxnRow txn={txn} categoryLabel={null} onPress={onPress} variant="activity" />,
     );
-    const row = screen.getByRole('button', { name: /Own account.*Transfer/ });
+    const row = screen.getByRole('button', { name: /Own account.*Self-transfer/ });
     await fireEvent.press(row);
 
     expect(onPress).toHaveBeenCalledWith(42);
     expect(screen.getByText('⇄')).toBeTruthy();
+  });
+
+  it('shows card labels and the known destination without treating a card payment as income', async () => {
+    const row = lendingTxn();
+    const screen = await render(
+      <>
+        <TxnRow
+          txn={{
+            ...row, id: 1, source: 'cc', direction: 'in', isRefund: true,
+            cardCreditLabel: 'Cashback', rawDetails: 'REWARD ADJUSTMENT', accountName: 'Axis Card •1234',
+            transferRole: null, loanId: null,
+          }}
+          categoryLabel={null}
+          onPress={jest.fn()}
+          variant="activity"
+        />
+        <TxnRow
+          txn={{
+            ...row, id: 2, source: 'cc', direction: 'in', rawDetails: 'PAYMENT RECEIVED',
+            transferRole: 'cc_payment_received', loanId: null, accountName: 'Axis Card •1234',
+          }}
+          categoryLabel={null}
+          onPress={jest.fn()}
+          variant="activity"
+        />
+        <TxnRow
+          txn={{
+            ...row, id: 3, source: 'bank', direction: 'self', rawDetails: 'Credit card payment',
+            accountName: 'SBI Savings', transferRole: null, loanId: null, cardPaymentDestination: 'axis:1234',
+          }}
+          categoryLabel={null}
+          cardDestination="Axis Card •1234"
+          onPress={jest.fn()}
+          variant="activity"
+        />
+      </>,
+    );
+    expect(screen.getByText('Cashback · Axis Card •1234')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /PAYMENT RECEIVED, ⇄.*Self-transfer/ })).toBeTruthy();
+    expect(screen.getByText('Self-transfer · SBI Savings → Axis Card •1234')).toBeTruthy();
   });
 
   it('identifies every lending shape from the loan data it actually has', () => {
@@ -289,6 +332,9 @@ function lendingTxn() {
     loanId: 1,
     importId: null,
     linkedImportId: null,
+    cardCreditLabel: null,
+    cardPaymentDestination: null,
+    cardPaymentUndecided: false,
     rawDetails: '',
     rawTag: null,
     remarks: null,

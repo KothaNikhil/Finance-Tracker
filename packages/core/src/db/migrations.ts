@@ -1,6 +1,9 @@
 import { CREATE_TABLES_SQL } from './schema';
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 4;
+
+// SQLite stores `PRAGMA user_version` as a big-endian integer at this offset of the file header.
+const USER_VERSION_OFFSET = 60;
 
 export interface MigrationDatabase {
   execute(sql: string): void;
@@ -13,6 +16,18 @@ export class UnsupportedSchemaVersionError extends Error {
       `This database uses schema version ${databaseVersion}, but this app supports up to ${supportedVersion}. Update the app before continuing.`,
     );
     this.name = 'UnsupportedSchemaVersionError';
+  }
+}
+
+export function sqliteFileSchemaVersion(bytes: Uint8Array): number {
+  if (bytes.byteLength < USER_VERSION_OFFSET + 4) return 0;
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(USER_VERSION_OFFSET);
+}
+
+/** Guards every place that reads or replaces a database this build might be too old to understand. */
+export function assertSupportedSchemaVersion(version: number): void {
+  if (version > CURRENT_SCHEMA_VERSION) {
+    throw new UnsupportedSchemaVersionError(version, CURRENT_SCHEMA_VERSION);
   }
 }
 
@@ -34,9 +49,7 @@ function addColumn(
 
 export function migrateSchema(database: MigrationDatabase): void {
   const version = Number(database.all<{ user_version: number }>('PRAGMA user_version;')[0]?.user_version ?? 0);
-  if (version > CURRENT_SCHEMA_VERSION) {
-    throw new UnsupportedSchemaVersionError(version, CURRENT_SCHEMA_VERSION);
-  }
+  assertSupportedSchemaVersion(version);
   if (version === CURRENT_SCHEMA_VERSION) return;
 
   database.execute(CREATE_TABLES_SQL);
@@ -47,6 +60,9 @@ export function migrateSchema(database: MigrationDatabase): void {
   addColumn(database, 'transactions', 'linked_import_id', 'INTEGER');
   addColumn(database, 'transactions', 'note', 'TEXT');
   addColumn(database, 'transactions', 'original_direction', 'TEXT');
+  addColumn(database, 'transactions', 'card_payment_destination', 'TEXT');
+  addColumn(database, 'transactions', 'card_credit_label', 'TEXT');
+  addColumn(database, 'transactions', 'card_payment_undecided', 'INTEGER NOT NULL DEFAULT 0');
   addColumn(database, 'imports', 'card_last4', 'TEXT');
   addColumn(database, 'imports', 'statement_month', 'TEXT');
   addColumn(database, 'imports', 'total_due_paise', 'INTEGER');

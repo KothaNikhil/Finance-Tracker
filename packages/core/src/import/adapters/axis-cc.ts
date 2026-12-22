@@ -92,7 +92,7 @@ function readMeta(lines: PdfPositionedLine[]): Meta {
   return { last4, product, accountName };
 }
 
-/** Card-statement summary used for bill-payment linking (Phase B). */
+/** Card-statement summary kept with the import. */
 export interface CardStatementMeta {
   cardLast4: string | null;
   statementMonth: string | null; // 'YYYY-MM'
@@ -111,7 +111,7 @@ function valueBelow(lines: PdfPositionedLine[], label: string): string | null {
 
 /**
  * Read the statement's card last-4, month ('YYYY-MM') and Total Payment Due (paise) from the header
- * summary. Used to record the import batch so a bank bill-payment can later be linked to it.
+ * summary. Record these on the import without matching or linking any payment.
  */
 export function readCardStatementMeta(lines: PdfPositionedLine[]): CardStatementMeta {
   const { last4 } = readMeta(lines);

@@ -9,7 +9,7 @@ import { formatINR } from '@/core/domain/money';
 import { useTheme } from '@/hooks/use-theme';
 
 type SymbolName = ComponentProps<typeof SymbolView>['name'];
-export type CountingActionId = 'self' | 'refund' | 'moneyLent' | 'cardBill';
+export type CountingActionId = 'self' | 'refund' | 'moneyLent';
 
 export interface MoneyLentSummary {
   /** Single-loan name or "Split across N loans · M slices". */
@@ -24,8 +24,11 @@ export interface MoneyLentSummary {
 
 export interface CountingVisibilityInput {
   direction: string;
-  cardBillLinked: boolean;
-  hasCardStatements: boolean;
+  canManageMoneyLent?: boolean;
+  /** A labelled card credit: its label already says "refund", so the offset chip is named apart. */
+  cardCredit?: boolean;
+  /** A card credit on a loan counts however the loan says, so there is no offset to choose. */
+  onLoan?: boolean;
 }
 
 /**
@@ -34,13 +37,13 @@ export interface CountingVisibilityInput {
  */
 export function visibleCountingActions({
   direction,
-  cardBillLinked,
-  hasCardStatements,
+  canManageMoneyLent = true,
+  cardCredit = false,
+  onLoan = false,
 }: CountingVisibilityInput): CountingActionId[] {
   const actions: CountingActionId[] = ['self'];
-  if (direction === 'in') actions.push('refund');
-  actions.push('moneyLent');
-  if (cardBillLinked || (direction === 'out' && hasCardStatements)) actions.push('cardBill');
+  if (direction === 'in' && !(cardCredit && onLoan)) actions.push('refund');
+  if (canManageMoneyLent) actions.push('moneyLent');
   return actions;
 }
 
@@ -48,14 +51,10 @@ export interface TransactionCountingActionsProps {
   direction: string;
   isRefund: boolean;
   moneyLent: MoneyLentSummary | null;
-  cardBillLinked: boolean;
-  cardBillLabel: string | null;
-  cardBillSuggestion: string | null;
-  hasCardStatements: boolean;
   onSetSelfTransfer: (isSelf: boolean) => void;
   onSetRefund: (isRefund: boolean) => void;
-  onManageMoneyLent: () => void;
-  onManageCardBill: () => void;
+  onManageMoneyLent?: () => void;
+  cardCredit?: boolean;
   /** View only: the chips can't change how the row is counted (linked status rows still open). */
   disabled?: boolean;
 }
@@ -73,11 +72,9 @@ const ACTION_META: Record<CountingActionId, { label: string; icon: SymbolName }>
     label: 'Money Lent',
     icon: { ios: 'person.2', android: 'group', web: 'group' },
   },
-  cardBill: {
-    label: 'Card bill',
-    icon: { ios: 'creditcard', android: 'credit_card', web: 'credit_card' },
-  },
 };
+
+const CARD_CREDIT_OFFSET_LABEL = 'Reduces spending';
 
 const CHIP_HEIGHT = 30;
 const CHIP_HIT_SLOP = {
@@ -129,33 +126,32 @@ export function TransactionCountingActions({
   direction,
   isRefund,
   moneyLent,
-  cardBillLinked,
-  cardBillLabel,
-  cardBillSuggestion,
-  hasCardStatements,
   onSetSelfTransfer,
   onSetRefund,
   onManageMoneyLent,
-  onManageCardBill,
+  cardCredit = false,
   disabled = false,
 }: TransactionCountingActionsProps) {
   const isSelf = direction === 'self';
-  const visible = visibleCountingActions({ direction, cardBillLinked, hasCardStatements });
+  const visible = visibleCountingActions({
+    direction,
+    canManageMoneyLent: onManageMoneyLent != null,
+    cardCredit,
+    onLoan: moneyLent != null,
+  });
+  const fullyExcludedByLoan = moneyLent != null && moneyLent.excluded && (moneyLent.countablePaise ?? 0) === 0;
 
   const isSelected = (id: CountingActionId) =>
     id === 'self'
       ? isSelf
       : id === 'refund'
         ? isRefund
-        : id === 'moneyLent'
-          ? moneyLent != null
-          : cardBillLinked;
+        : moneyLent != null;
 
   const onPress = (id: CountingActionId) => {
     if (id === 'self') onSetSelfTransfer(!isSelf);
     else if (id === 'refund') onSetRefund(!isRefund);
-    else if (id === 'moneyLent') onManageMoneyLent();
-    else onManageCardBill();
+    else onManageMoneyLent?.();
   };
 
   return (
@@ -164,7 +160,7 @@ export function TransactionCountingActions({
         {visible.map((id) => (
           <CountingChip
             key={id}
-            label={ACTION_META[id].label}
+            label={cardCredit && id === 'refund' ? CARD_CREDIT_OFFSET_LABEL : ACTION_META[id].label}
             icon={ACTION_META[id].icon}
             selected={isSelected(id)}
             disabled={disabled}
@@ -173,10 +169,10 @@ export function TransactionCountingActions({
               id === 'self'
                 ? 'Marks or restores this transaction as a transfer between your own accounts'
                 : id === 'refund'
-                  ? 'Marks or restores this incoming transaction as a refund'
-                  : id === 'moneyLent'
-                    ? 'Opens the Money Lent manager'
-                    : 'Opens credit-card statement linking'
+                  ? cardCredit
+                    ? 'Turns off or restores the way this credit reduces spending'
+                    : 'Marks or restores this incoming transaction as a refund'
+                  : 'Opens the Money Lent manager'
             }
           />
         ))}
@@ -187,11 +183,11 @@ export function TransactionCountingActions({
           wrap
           tone="review"
           title="Excluded from spent, received and net spent"
-          message="Tap Self-transfer again to restore the original direction."
+          message={disabled ? undefined : 'Tap Self-transfer again to restore the original direction.'}
         />
       ) : null}
 
-      {!isSelf && direction === 'in' && isRefund ? (
+      {!cardCredit && !isSelf && direction === 'in' && isRefund && !fullyExcludedByLoan ? (
         <FeedbackBanner
           wrap
           tone="success"
@@ -200,7 +196,7 @@ export function TransactionCountingActions({
         />
       ) : null}
 
-      {moneyLent ? (
+      {moneyLent && onManageMoneyLent ? (
         <StatusRow
           accessibilityLabel={`Manage Money Lent: ${moneyLent.label}`}
           accessibilityHint="Reopens the loan allocation manager"
@@ -217,22 +213,6 @@ export function TransactionCountingActions({
         />
       ) : null}
 
-      {cardBillLinked ? (
-        <StatusRow
-          accessibilityLabel={`Open linked card bill: ${cardBillLabel ?? 'card statement'}`}
-          onPress={onManageCardBill}
-          title={`Linked to ${cardBillLabel ?? 'card statement'}`}
-          lines={['This bill-payment leg is excluded; the card purchases remain expenses.']}
-        />
-      ) : cardBillSuggestion && visible.includes('cardBill') ? (
-        <StatusRow
-          accessibilityLabel={`Review suggested card statement: ${cardBillSuggestion}`}
-          onPress={onManageCardBill}
-          title={`Suggested: ${cardBillSuggestion}`}
-          lines={['The statement due matches this payment amount. Review before linking.']}
-          tone="subtle"
-        />
-      ) : null}
     </View>
   );
 }
@@ -295,20 +275,14 @@ function StatusRow({
   onPress,
   accessibilityLabel,
   accessibilityHint,
-  tone = 'accent',
 }: {
   title: string;
   lines: string[];
   onPress: () => void;
   accessibilityLabel: string;
   accessibilityHint?: string;
-  tone?: 'accent' | 'subtle';
 }) {
   const theme = useTheme();
-  const colors =
-    tone === 'subtle'
-      ? { background: theme.backgroundSelected, border: theme.border, chevron: theme.textSecondary }
-      : { background: theme.accentMuted, border: theme.accent, chevron: theme.accent };
 
   return (
     <Pressable
@@ -318,7 +292,7 @@ function StatusRow({
       accessibilityHint={accessibilityHint}
       style={({ pressed }) => [
         styles.statusRow,
-        { backgroundColor: colors.background, borderColor: colors.border },
+        { backgroundColor: theme.accentMuted, borderColor: theme.accent },
         { opacity: pressed ? Opacity.pressed : 1 },
       ]}
     >
@@ -335,7 +309,7 @@ function StatusRow({
       <SymbolView
         name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
         size={15}
-        tintColor={colors.chevron}
+        tintColor={theme.accent}
       />
     </Pressable>
   );

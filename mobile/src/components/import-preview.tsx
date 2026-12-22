@@ -10,7 +10,9 @@ import { ThemedText } from '@/components/themed-text';
 import { ViewOnlyHint } from '@/components/view-only-hint';
 import { Radius, Spacing } from '@/constants/theme';
 import { TextRole } from '@/constants/typography';
+import { activityDirection, cardPaymentDestinationLabel } from '@/core/analytics/card-activity';
 import { formatINR } from '@/core/domain/money';
+import { canSetImportCardPayment } from '@/core/import/card-payments';
 import type {
   ImportDryRun,
   ImportPreview as ImportPreviewData,
@@ -32,6 +34,7 @@ export interface ImportPreviewProps {
   onBack: () => void;
   onCancel: () => void;
   onSave: () => void;
+  onSetCardPayment: (dedupeKey: string, isPayment: boolean) => void;
 }
 
 /**
@@ -49,11 +52,15 @@ export function ImportPreview({
   onBack,
   onCancel,
   onSave,
+  onSetCardPayment,
 }: ImportPreviewProps) {
   const theme = useTheme();
-  // View only: the preview stays fully browsable; only the final save is disabled.
+  // View only: the preview stays browsable, but corrections and save are disabled.
   const viewOnly = useViewOnly();
-  const [openRow, setOpenRow] = useState<ImportPreviewRow | null>(null);
+  const [openRowKey, setOpenRowKey] = useState<string | null>(null);
+  const openRow = openRowKey == null
+    ? null
+    : dryRun.rows.find((row) => row.txn.dedupeKey === openRowKey) ?? null;
   const salvagedKeys = new Set(preview.salvaged.map((txn) => txn.dedupeKey));
   const hasWork = preview.newTxns.length > 0 || preview.duplicates.length > 0;
   const saveLabel =
@@ -69,6 +76,7 @@ export function ImportPreview({
         <View style={styles.titleRow}>
           <Pressable
             onPress={onBack}
+            disabled={saving}
             accessibilityRole="button"
             accessibilityLabel="Back to choose file"
             hitSlop={12}
@@ -171,7 +179,7 @@ export function ImportPreview({
             sourceName={sourceName}
             salvaged={salvagedKeys.has(item.txn.dedupeKey)}
             divided={index > 0}
-            onPress={() => setOpenRow(item)}
+            onPress={() => setOpenRowKey(item.txn.dedupeKey)}
           />
         )}
         ListEmptyComponent={
@@ -253,7 +261,12 @@ export function ImportPreview({
         sourceName={sourceName}
         fileName={fileName}
         salvaged={openRow != null && salvagedKeys.has(openRow.txn.dedupeKey)}
-        onClose={() => setOpenRow(null)}
+        onSetCardPayment={
+          openRow && !viewOnly && !saving
+            ? (isPayment) => onSetCardPayment(openRow.txn.dedupeKey, isPayment)
+            : undefined
+        }
+        onClose={() => setOpenRowKey(null)}
       />
     </View>
   );
@@ -296,23 +309,29 @@ function PreviewRow({
 }) {
   const theme = useTheme();
   const txn = row.txn;
-  const incoming = txn.direction === 'in';
-  const transfer = txn.direction === 'self';
+  const direction = activityDirection(txn);
+  const incoming = direction === 'in';
+  const transfer = direction === 'self';
   const sign = transfer ? '⇄' : incoming ? '+' : '−';
-  const fallback = transfer
-    ? 'Transfer'
-    : incoming
-      ? 'Received'
-      : row.needsReview
-        ? 'Pending category'
-        : 'Uncategorized';
-  const label = row.categoryLabel ?? fallback;
+  const fallback = incoming
+    ? 'Received'
+    : row.needsReview
+      ? 'Pending category'
+      : 'Uncategorized';
+  const label = transfer ? 'Self-transfer' : row.categoryLabel ?? fallback;
   const chipColors = row.needsReview
     ? { backgroundColor: theme.reviewMuted, color: theme.review }
     : incoming
       ? { backgroundColor: theme.incomeMuted, color: theme.income }
       : { backgroundColor: theme.accentMuted, color: theme.accent };
   const name = txn.counterpartyName ?? txn.rawDetails ?? 'Transaction';
+  const isBankCardPayment = transfer && canSetImportCardPayment(txn);
+  const destination = isBankCardPayment
+    ? cardPaymentDestinationLabel(txn.cardPaymentDestination)
+    : null;
+  const account = isBankCardPayment
+    ? [txn.accountName, destination].filter(Boolean).join(' → ') || sourceName
+    : sourceName;
 
   return (
     <Pressable
@@ -331,7 +350,7 @@ function PreviewRow({
           {name}
         </ThemedText>
         <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
-          {txn.isoDate} · {sourceName}
+          {txn.isoDate} · {account}
           {salvaged ? ' · Salvaged' : ''}
         </ThemedText>
       </View>

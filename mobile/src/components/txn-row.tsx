@@ -14,6 +14,12 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Radius, Spacing } from '@/constants/theme';
 import { MIN_FONT_SCALE, TextRole } from '@/constants/typography';
+import {
+  activityDirection,
+  cardActivityLabel,
+  cardCreditLabel,
+  cardPaymentDestinationLabel,
+} from '@/core/analytics/card-activity';
 import type { TransactionRow } from '@/core/db/schema';
 import { formatINR } from '@/core/domain/money';
 import { firstText } from '@/core/domain/text';
@@ -49,6 +55,7 @@ export interface TxnRowProps {
    */
   lendingTitle?: string | null;
   lendingDetail?: string | null;
+  cardDestination?: string | null;
 }
 
 export const TxnRow = React.memo(function TxnRow({
@@ -59,45 +66,56 @@ export const TxnRow = React.memo(function TxnRow({
   variant = 'card',
   lendingTitle = null,
   lendingDetail = null,
+  cardDestination = null,
 }: TxnRowProps) {
   const theme = useTheme();
-  const meta = DIRECTION_META[txn.direction as keyof typeof DIRECTION_META] ?? DIRECTION_META.out;
+  const direction = activityDirection(txn);
+  const meta = DIRECTION_META[direction];
+  const cardKind = cardActivityLabel(txn);
   // A tagged money-lent row shows its role (e.g. "💸 Lent"); otherwise the category; otherwise a
   // direction-based fallback. Only `self` is called "Transfer" — money-in is "Received" — so the
   // label matches the Activity direction filters (self→Transfer, in→Received).
   const roleLbl = isTransferRole(txn.transferRole)
     ? `${ROLE_META[txn.transferRole].emoji} ${ROLE_META[txn.transferRole].label}`
     : null;
-  const fallback = txn.direction === 'self' ? 'Transfer' : txn.direction === 'in' ? 'Received' : 'Uncategorized';
-  const secondary = (roleLbl ?? categoryLabel ?? fallback) + ' · ' + txn.isoDate;
+  const fallback = direction === 'self' ? 'Transfer' : direction === 'in' ? 'Received' : 'Uncategorized';
+  const secondary = [cardKind ?? roleLbl ?? categoryLabel ?? fallback, txn.isoDate].join(' · ');
   // `raw_details` is NOT NULL DEFAULT '', so `??` alone leaves an in-app lending row titleless.
   const title =
     firstText(txn.counterpartyName, txn.rawDetails, lendingTitle, roleLbl) ?? 'Unknown transaction';
 
   if (variant === 'activity') {
-    const activityKind =
-      txn.isRefund
+    const credit = cardCreditLabel(txn) != null || (direction !== 'self' && txn.isRefund);
+    const activityKind = cardKind ?? (
+      credit
         ? 'Refund'
-        : txn.direction === 'self'
-          ? 'Transfer'
-          : (roleLbl ?? categoryLabel ?? fallback);
+        : direction === 'self'
+          ? 'Self-transfer'
+          : (roleLbl ?? categoryLabel ?? fallback)
+    );
+    const destination = txn.cardPaymentDestination
+      ? cardDestination ?? cardPaymentDestinationLabel(txn.cardPaymentDestination)
+      : null;
+    const account = destination
+      ? txn.accountName ? `${txn.accountName} → ${destination}` : `To ${destination}`
+      : txn.accountName;
     const activitySecondary =
-      [activityKind, lendingDetail, txn.accountName]
+      [activityKind, lendingDetail, account]
         .filter((part): part is string => !!part && part !== title)
         .join(' · ') || (categoryLabel ?? fallback);
     const glyph = activityGlyph(
       categoryLabel,
       title,
-      txn.direction,
-      txn.isRefund,
+      direction,
+      credit,
       isTransferRole(txn.transferRole) ? ROLE_META[txn.transferRole].emoji : null,
     );
     const avatarColors =
-      txn.isRefund
+      credit
         ? { backgroundColor: theme.accentMuted, color: theme.accent }
-        : txn.direction === 'in'
+        : direction === 'in'
           ? { backgroundColor: theme.incomeMuted, color: theme.income }
-          : txn.direction === 'self' || roleLbl
+          : direction === 'self' || roleLbl
             ? { backgroundColor: theme.reviewMuted, color: theme.review }
             : { backgroundColor: theme.spendMuted, color: theme.spend };
 
@@ -122,7 +140,7 @@ export const TxnRow = React.memo(function TxnRow({
           <ThemedText type={TextRole.rowTitle} numberOfLines={1}>
             {title}
           </ThemedText>
-          <ThemedText type={TextRole.rowSecondary} themeColor="textSecondary" numberOfLines={1}>
+          <ThemedText type={TextRole.rowSecondary} themeColor="textSecondary" numberOfLines={destination ? 2 : 1}>
             {activitySecondary}
           </ThemedText>
         </View>

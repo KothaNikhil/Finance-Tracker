@@ -1,35 +1,21 @@
 /**
- * Credit-card bill-payment linking queries (Phase B). A credit-card statement is recorded as an
- * `imports` batch carrying the card's last-4, statement month and Total Payment Due; a bank
- * bill-payment transaction links to the statement it settled via `transactions.linked_import_id`.
+ * Credit-card ledger queries. Keep the statement lookups for viewing historical bill links.
  *
  * All return UNEXECUTED Drizzle builders so hooks can hand them to `useLiveQuery` (live on the
  * `imports` / `transactions` tables) and one-shot callers can `.get()`/`.all()`.
  */
 
-import { and, desc, eq, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import type { FinanceDatabase } from '../runtime';
 
 import { imports, transactions as t } from '../schema';
 
 type DB = FinanceDatabase;
 
-// A statement is only offered for linking if it actually has transactions stamped to it. This skips
-// any empty "ghost" batch (a re-import whose rows were all dropped as duplicates on insert).
-const HAS_TXNS = sql`exists (select 1 from ${t} where ${t.importId} = ${imports.id})`;
-
-/** Every imported credit-card statement (has card metadata + transactions), newest first. Manual picker. */
-export function cardStatementsQuery(db: DB) {
-  return db.select().from(imports).where(and(isNotNull(imports.cardLast4), HAS_TXNS)).orderBy(desc(imports.id));
-}
-
-/** Card statements whose Total Payment Due equals `paise` — auto-suggest matches for a bank payment. */
-export function matchingCardStatementsQuery(db: DB, paise: number) {
-  return db
-    .select()
-    .from(imports)
-    .where(and(isNotNull(imports.cardLast4), eq(imports.totalDuePaise, paise), HAS_TXNS))
-    .orderBy(desc(imports.id));
+/** Card options come from ledger rows, including older statements without import metadata. */
+export function cardAccountNamesQuery(db: DB) {
+  return db.selectDistinct({ accountName: t.accountName }).from(t)
+    .where(and(eq(t.source, 'cc'), isNotNull(t.accountName)));
 }
 
 /** One card statement (import batch) by id. */

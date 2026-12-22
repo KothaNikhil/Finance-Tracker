@@ -67,6 +67,12 @@ export interface NormalizedTxn {
    * → `cc_payment_received`, which is excluded from totals); every other adapter leaves it null.
    */
   transferRole?: TransferRole | null;
+  /** Card-payment projection; leaves the adapter's ledger side and dedupe key unchanged. */
+  originalDirection?: 'out' | null;
+  cardPaymentDestination?: string | null;
+  cardPaymentOverride?: boolean;
+  /** Description of the same payment in another file of this import. */
+  cardPaymentEvidence?: string;
   /** Stable key used to detect duplicates across imports. */
   dedupeKey: string;
 }

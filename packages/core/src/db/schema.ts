@@ -7,6 +7,7 @@
  */
 
 import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import type { CardCreditLabel } from '../analytics/card-activity';
 
 export const categories = sqliteTable('categories', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -72,8 +73,7 @@ export const imports = sqliteTable('imports', {
   importedAt: text('imported_at').notNull(),
   addedCount: integer('added_count').notNull().default(0),
   updatedCount: integer('updated_count').notNull().default(0),
-  // Card-statement metadata (only set for credit-card PDF imports; null otherwise). Used to link a
-  // bank bill-payment to the statement it settled (match its amount to `total_due_paise`).
+  // Statement summary from the credit-card PDF (null for other sources).
   cardLast4: text('card_last4'),
   statementMonth: text('statement_month'), // 'YYYY-MM'
   totalDuePaise: integer('total_due_paise'),
@@ -103,8 +103,13 @@ export const transactions = sqliteTable('transactions', {
   loanId: integer('loan_id'),
   // The import run that added this row (null for manual entries). Lets a whole import be reverted.
   importId: integer('import_id'),
-  // Credit-card linking: for a bank bill-payment row, the card-statement import batch it settled.
+  // Read legacy links, but never create them for new payments.
   linkedImportId: integer('linked_import_id'),
+  cardPaymentDestination: text('card_payment_destination'),
+  cardCreditLabel: text('card_credit_label').$type<CardCreditLabel>(),
+  // Imported, and nobody has chosen how it counts yet: a later statement with a clearer
+  // description may still mark it as a card payment.
+  cardPaymentUndecided: integer('card_payment_undecided', { mode: 'boolean' }).notNull().default(false),
   rawDetails: text('raw_details').notNull().default(''),
   rawTag: text('raw_tag'),
   remarks: text('remarks'),
@@ -250,6 +255,9 @@ CREATE TABLE IF NOT EXISTS transactions (
   loan_id INTEGER,
   import_id INTEGER,
   linked_import_id INTEGER,
+  card_payment_destination TEXT,
+  card_credit_label TEXT,
+  card_payment_undecided INTEGER NOT NULL DEFAULT 0,
   raw_details TEXT NOT NULL DEFAULT '',
   raw_tag TEXT,
   remarks TEXT,

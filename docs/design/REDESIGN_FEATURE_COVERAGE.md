@@ -9,14 +9,11 @@ confirmation is not shown on the main overview board.
 - [ ] Self-transfers stay visually distinct and are excluded from spend, income, and transaction totals.
 - [ ] Refunds are available only for incoming transactions that are not self-transfers; they offset
       spending and never count as income.
-- [ ] Lending principal remains excluded from normal spend/income. A credit-card bill payment is
-      excluded only once it is **linked** to its statement — together with that statement's own
-      payment-received leg — so exactly one side of a card bill ever counts. An **unlinked** bill
-      payment keeps counting, because the statement's line items may never have been imported and
-      excluding it would drop that spending entirely.
-- [ ] Credit-card statement purchases are ordinary expenses: they carry no transfer role, so they
-      appear as normal rows in the Activity list and count in the Home totals, trend chart, and
-      category breakdown, before and after their bank bill payment is linked.
+- [ ] Lending principal remains excluded from normal spend/income. Credit-card bill payments are
+      self-transfers, not spending. Neither the bank payment nor the statement's payment-received
+      line counts in the totals. Existing older links keep their original counting behavior.
+- [ ] Card purchases and fees appear in Activity and count as spending. Card credits reduce net
+      spending on their own transaction date, whether labeled Received, Refund, or Cashback.
 - [ ] The SQL aggregates and the pure `countablePaise` predicate are two implementations of one
       counting rule and must agree row-for-row; the Excel export totals must agree with both.
 - [ ] Interest and other countable lending parts remain separate from outstanding principal.
@@ -148,17 +145,17 @@ Primary sources: [mobile/src/app/reports.tsx](../../mobile/src/app/reports.tsx) 
   - [ ] Self-transfer is always available and can be toggled.
   - [ ] Refund appears only for eligible incoming transactions.
   - [ ] Money Lent is always available.
-  - [ ] Card bill appears only for linked transactions or eligible outgoing transactions when card
-        statements exist.
-- [ ] Self-transfer, lending, and card-bill selections explain why the transaction is excluded.
+  - [ ] Card credits have a label picker that does not change totals. Card payments cannot be linked
+        to statements.
+- [ ] Self-transfer and lending selections explain why the transaction is excluded.
 - [ ] Notes can be added/edited with optional re-categorization; imported remarks and Paytm tags stay
       read-only.
 - [ ] Statement provenance, source, UPI reference, order ID, account, raw description, and added date
       remain accessible.
 - [ ] Payment mode and “For” remain display-only unless a separate product change adds setters.
 - [ ] Delete remains behind confirmation and full record details.
-- [ ] Card-bill linking preserves suggested amount matches, all-statement selection, statement-item
-      drill-down, reconciliation, and unlink.
+- [ ] Older linked bank payments can still show their historical statement. New self-transfers can
+      show the destination card without linking to a statement.
 - [ ] Money Lent preserves one-loan attach, inline loan creation, part selection, remove, and
       split-across-loans allocation with validation.
 - [ ] Any transaction can enter Money Lent management; Split across loans is available when active
