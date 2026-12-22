@@ -162,9 +162,10 @@ describe('card activity without bill linking', () => {
       { ...payment, dedupeKey: 'utility', source: 'paytm', rawDetails: 'Bill Payment of electricity', kind: 'billpay' },
       { ...payment, dedupeKey: 'protection', rawDetails: 'Credit card payment protection fee' },
       setImportCardPayment({ ...generic, dedupeKey: 'confirmed' }, true),
+      { ...payment, dedupeKey: 'zero', paise: 0 },
     ];
     const preview = dryRunImportPreview({ newTxns: txns }, getCategoryIndex());
-    expect(preview.rows.map(({ txn }) => txn.direction)).toEqual(['out', 'out', 'out', 'out', 'self']);
+    expect(preview.rows.map(({ txn }) => txn.direction)).toEqual(['out', 'out', 'out', 'out', 'self', 'out']);
     expect(preview.rows.every(({ txn }) => txn.ledgerSide === 'debit')).toBe(true);
     await saveImportBatch([{ sourceLabel: 'bank.xlsx', txns }]);
     const saved = db.select().from(transactions).all();

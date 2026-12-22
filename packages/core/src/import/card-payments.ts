@@ -6,7 +6,7 @@ const PAYMENT_ADJUSTMENT = /\b(?:fee|fees|charges?|insurance|protection|refund|r
 const AXIS_CARD_NUMBER = /\baxis\b.*\bcredit[\s-]*card(?:\s+(?:bill|payment|repayment|pmt))*\s*[:#-]?\s*(?:[x*•-]+\s*)?(\d{4})(?!\d)(?:\s|$|[/,;])/i;
 
 export function canSetImportCardPayment(txn: NormalizedTxn): boolean {
-  return txn.source !== 'cc' && txn.transferRole == null &&
+  return txn.paise > 0 && txn.source !== 'cc' && txn.transferRole == null &&
     (txn.direction === 'out' || (txn.direction === 'self' && txn.originalDirection === 'out'));
 }
 
