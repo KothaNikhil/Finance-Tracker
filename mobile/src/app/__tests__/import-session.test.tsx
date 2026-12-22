@@ -531,7 +531,7 @@ describe('importing several statements in one session', () => {
     expect(mockOpenTxn).toHaveBeenCalledWith(flagged?.id);
   });
 
-  it('opens a read-only detail for a preview row that is not stored yet', async () => {
+  it('opens details for a preview row without opening the saved transaction sheet', async () => {
     const screen = await render(<ImportScreen />);
     await pickFile(screen, 'Paytm_Jun.xlsx', SECOND_FILE_ROWS);
 
@@ -543,6 +543,74 @@ describe('importing several statements in one session', () => {
     expect(screen.getByText('Paid to Corner Store')).toBeTruthy();
     expect(mockOpenTxn).not.toHaveBeenCalled();
     expect(mockDb.txns).toHaveLength(0);
+  });
+
+  it('previews and saves both kinds of card payment correction without changing statement debits', async () => {
+    const screen = await render(<ImportScreen />);
+    const rows = [
+      row('01/06/2026', 'Bill Payment of Axis Credit Card XXXX1234', '-120.00', 'REF-C1'),
+      row('01/06/2026', 'Paid to Corner Store', '-120.00', 'REF-C2'),
+    ];
+    await pickFile(screen, 'Paytm_card_payments.xlsx', rows);
+
+    await fireEvent.press(screen.getByRole('button', {
+      name: 'Axis Credit Card XXXX1234, ₹120.00, Self-transfer',
+    }));
+    expect(screen.getByText('Axis Bank - 15')).toBeTruthy();
+    expect(screen.getByText('Axis Credit Card ••1234')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Not a card payment' }));
+    expect(screen.getByRole('button', { name: 'Mark as card payment' })).toBeTruthy();
+    expect(screen.getByText('Bill payment')).toBeTruthy();
+    expect(screen.queryByText('Destination card')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Corner Store, ₹120.00, Pending category' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Mark as card payment' }));
+    expect(screen.getByRole('button', { name: 'Not a card payment' })).toBeTruthy();
+    expect(screen.queryByText('Destination card')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+
+    expect(screen.queryByRole('button', {
+      name: 'Axis Credit Card XXXX1234, ₹120.00, Self-transfer',
+    })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Corner Store, ₹120.00, Self-transfer' })).toBeTruthy();
+    expect(screen.getByText('₹240.00')).toBeTruthy();
+    expect(mockDb.txns).toHaveLength(0);
+    await save(screen);
+
+    expect(mockDb.txns.map(({ txn }) => txn)).toMatchObject([
+      { dedupeKey: 'ref:REF-C1', direction: 'out', ledgerSide: 'debit', cardPaymentOverride: false },
+      {
+        dedupeKey: 'ref:REF-C2',
+        direction: 'self',
+        originalDirection: 'out',
+        ledgerSide: 'debit',
+        cardPaymentOverride: true,
+        cardPaymentDestination: null,
+      },
+    ]);
+
+    await done(screen);
+    await pickFile(screen, 'Paytm_card_payments.xlsx', rows);
+    await save(screen);
+    expect(mockDb.txns.map(({ txn }) => txn.direction)).toEqual(['out', 'self']);
+    expect(mockDb.reconciledKeys).toEqual([[], ['ref:REF-C1', 'ref:REF-C2']]);
+  });
+
+  it('discards a card payment correction when the preview is cancelled', async () => {
+    const screen = await render(<ImportScreen />);
+    const rows = [row('01/06/2026', 'Paid to Corner Store', '-120.00', 'REF-C3')];
+    await pickFile(screen, 'Paytm_corner_store.xlsx', rows);
+    await fireEvent.press(screen.getByRole('button', { name: 'Corner Store, ₹120.00, Pending category' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Mark as card payment' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel import, nothing is saved' }));
+
+    expect(mockDb.txns).toHaveLength(0);
+    await pickFile(screen, 'Paytm_corner_store.xlsx', rows);
+    expect(screen.getByRole('button', { name: 'Corner Store, ₹120.00, Pending category' })).toBeTruthy();
+    await save(screen);
+    expect(mockDb.txns[0]?.txn).toMatchObject({ dedupeKey: 'ref:REF-C3', direction: 'out' });
   });
 
   it('writes nothing when the preview is cancelled, and everything when it saves', async () => {

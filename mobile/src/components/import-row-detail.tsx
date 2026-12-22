@@ -8,7 +8,9 @@ import { ListSection } from '@/components/list-section';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { TextRole } from '@/constants/typography';
+import { activityDirection, cardPaymentDestinationLabel } from '@/core/analytics/card-activity';
 import { formatINR } from '@/core/domain/money';
+import { canSetImportCardPayment } from '@/core/import/card-payments';
 import type { ImportPreviewRow } from '@/core/import/pipeline';
 import type { TxnKind } from '@/core/import/types';
 import { useTheme } from '@/hooks/use-theme';
@@ -18,7 +20,7 @@ const KIND_LABELS: Record<TxnKind, string> = {
   sent: 'Money sent',
   received: 'Received',
   self: 'Self transfer',
-  billpay: 'Card bill payment',
+  billpay: 'Bill payment',
   recharge: 'Recharge',
   gold: 'Gold',
   refund: 'Refund or cashback',
@@ -30,19 +32,20 @@ export interface ImportRowDetailProps {
   sourceName: string;
   fileName: string;
   salvaged: boolean;
+  onSetCardPayment?: (isPayment: boolean) => void;
   onClose: () => void;
 }
 
 /**
- * What a statement row will become, before anything is written. A previewed transaction has no
- * database row yet — no id to load, edit or delete — so this is deliberately read-only: it explains
- * the parse and the suggested category. Editing happens on the review step, after the save.
+ * What a statement row will become, before anything is written. The only preview correction is
+ * whether a debit paid a card bill. Editing the saved transaction happens on the review step.
  */
 export function ImportRowDetail({
   row,
   sourceName,
   fileName,
   salvaged,
+  onSetCardPayment,
   onClose,
 }: ImportRowDetailProps) {
   const theme = useTheme();
@@ -52,14 +55,20 @@ export function ImportRowDetail({
   if (!shown) return null;
 
   const txn = shown.txn;
-  const incoming = txn.direction === 'in';
-  const transfer = txn.direction === 'self';
+  const direction = activityDirection(txn);
+  const incoming = direction === 'in';
+  const transfer = direction === 'self';
+  const canCorrectPayment = canSetImportCardPayment(txn);
+  const destination = transfer && canCorrectPayment
+    ? cardPaymentDestinationLabel(txn.cardPaymentDestination)
+    : null;
   const sign = transfer ? '⇄' : incoming ? '+' : '−';
   const amountColor = transfer ? theme.review : incoming ? theme.income : theme.text;
   const details: { label: string; value: string }[] = [
     { label: 'Date', value: txn.time ? `${txn.isoDate} · ${txn.time}` : txn.isoDate },
-    { label: 'Type', value: KIND_LABELS[txn.kind] },
+    { label: 'Type', value: transfer ? 'Self-transfer' : KIND_LABELS[txn.kind] },
     { label: 'Account', value: txn.accountName ?? '—' },
+    ...(destination ? [{ label: 'Destination card', value: destination }] : []),
     { label: 'UPI id', value: txn.counterpartyVpa ?? '—' },
     { label: 'Reference', value: txn.sourceRef ?? txn.orderId ?? '—' },
     { label: 'Statement', value: `${fileName} · ${sourceName}` },
@@ -84,6 +93,19 @@ export function ImportRowDetail({
             {txn.counterpartyName ?? txn.rawDetails ?? 'Transaction'}
           </ThemedText>
         </View>
+
+        {canCorrectPayment && onSetCardPayment ? (
+          <View style={styles.paymentAction}>
+            <Button
+              label={transfer ? 'Not a card payment' : 'Mark as card payment'}
+              variant="secondary"
+              onPress={() => onSetCardPayment(!transfer)}
+            />
+            <ThemedText type="caption" themeColor="textSecondary">
+              Card payments are saved as self-transfers. They do not count as spending.
+            </ThemedText>
+          </View>
+        ) : null}
 
         <View style={[styles.suggestion, { borderColor: theme.border }]}>
           <ThemedText type={TextRole.fieldLabel}>
@@ -131,8 +153,7 @@ export function ImportRowDetail({
         </ListSection>
 
         <ThemedText type="caption" themeColor="textSecondary">
-          Nothing here is saved yet, so it cannot be edited. Categories, notes and splits become
-          available on the review step, once Save and review has written it.
+          Nothing is saved yet. You can edit categories, notes and splits after Save and review.
         </ThemedText>
 
         <Button label="Close" variant="secondary" onPress={onClose} />
@@ -144,6 +165,7 @@ export function ImportRowDetail({
 const styles = StyleSheet.create({
   content: { paddingBottom: Spacing.four, gap: Spacing.two },
   heading: { gap: Spacing.half },
+  paymentAction: { gap: Spacing.half },
   suggestion: {
     gap: Spacing.half,
     padding: Spacing.two,
