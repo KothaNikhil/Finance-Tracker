@@ -225,3 +225,11 @@ test('the card view export matches the card view totals', async ({ page }) => {
   });
 });
 
+
+test('a saved card link using an older card key still shows only that card', async ({ page }) => {
+  await mockDrive(page, await createCardActivityDatabase());
+  await page.goto('/transactions?card=axis%3A1234');
+
+  await expect(transaction(page, 'November purchase')).toBeVisible();
+  await expect(transaction(page, 'Other card purchase')).toHaveCount(0);
+});

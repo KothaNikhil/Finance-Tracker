@@ -341,7 +341,8 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   const subFilter = listParam(params.get('subcategory')).map(Number);
   const accountFilter = params.get('account') ?? '';
   const cardKey = params.get('card') ?? '';
-  const cardOption = cardOptions.find((card) => card.key === cardKey);
+  // A saved link may still name a statement that has since been merged into a named card.
+  const cardOption = findCardOption(cardKey, cardOptions) ?? undefined;
   const includePayments = params.get('cardView') !== 'statement';
   const cardScope = useMemo<CardActivityScope | null>(() => cardOption
     ? scopeForCard(cardOption, includePayments)
