@@ -104,7 +104,8 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 - Live at https://fin-tracker-web.pages.dev (Cloudflare Pages).
 - Merging to `main` does not publish. Run GitHub Actions > "Deploy web" on `main`.
 - The project name is `PAGES_PROJECT_NAME` in `.github/workflows/deploy-web.yml`. If the address
-  changes, update Supabase redirect URLs and the Google OAuth client and branding pages too.
+  changes, update Supabase redirect URLs (no slash at the end) and the Google OAuth client and
+  branding pages too.
 - Setup and rollback steps: `docs/BUILD.md`, "Publish the website".
 
 ## Longer docs
@@ -119,8 +120,7 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 
 Trust the code over these. Delete a line once it is fixed.
 
-- `docs/WEB_PLAN.md`: says hosting is still to do, but the site is live. Lists Tailwind, but the site
-  uses plain CSS. The §2 diagram shows an `If-Match` upload, but Drive v3 does not support that.
+- `docs/WEB_PLAN.md`: lists Tailwind, but the site uses plain CSS. The §2 diagram shows an `If-Match` upload, but Drive v3 does not support that.
 - `packages/core/src/README.md`: lists `aggregate/` (now `analytics/`), leaves out newer folders, and
   calls the website a future idea.
 - `mobile/CLAUDE.md`: its `src/core/...` and `src/services/db/repository.ts` paths moved to

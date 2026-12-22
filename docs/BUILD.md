@@ -177,7 +177,9 @@ One-time setup:
    `CLOUDFLARE_ACCOUNT_ID`. The workflow runs in a `production` environment. In Settings,
    Environments, you can add required reviewers there if you want an extra approval step.
 3. Run the workflow once. The site is at `https://<PAGES_PROJECT_NAME>.pages.dev`.
-4. Supabase, Authentication, URL Configuration: add that address as a redirect URL.
+4. Supabase, Authentication, URL Configuration: add that address as a redirect URL, with no slash at
+   the end. The app sends it without one, and Supabase needs an exact match. If it does not match,
+   sign-in returns to the Supabase Site URL instead.
 5. Google Cloud, Credentials, the web OAuth client: add it to "Authorized JavaScript origins".
 6. Google OAuth consent screen: if it says "Testing", only listed test users can sign in. Publish
    the app for other users.
