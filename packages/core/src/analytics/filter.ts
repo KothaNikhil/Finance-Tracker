@@ -8,6 +8,7 @@
  */
 
 import type { Direction } from '../domain/money';
+import { activityDirection, matchesCardActivity, type CardActivityScope } from './card-activity';
 
 /** A calendar month, 1-based (month 1 = January). */
 export interface MonthKey {
@@ -27,6 +28,8 @@ export interface TxnFilter {
   subcategoryId?: number | null;
   /** Exact funding account name; `undefined` for any. */
   account?: string;
+  /** One card across statement imports, optionally including payments from other accounts. */
+  card?: CardActivityScope;
   /** "For" person id, `null` for "not assigned", `undefined` for any. */
   personId?: number | null;
   /** Money direction (`in`/`out`/`self`); `undefined` for any. */
@@ -61,6 +64,12 @@ export interface FilterableTxn {
   categoryId: number | null;
   subcategoryId: number | null;
   accountName: string | null;
+  source?: string;
+  transferRole?: string | null;
+  linkedImportId?: number | null;
+  cardPaymentDestination?: string | null;
+  /** Resolved by callers that filter legacy linked payments in memory. */
+  legacyCardAccountName?: string;
   personId: number | null;
   /** Original statement text — one of the fields free-text search matches against. */
   rawDetails: string | null;
@@ -100,8 +109,9 @@ export function matchesFilter(txn: FilterableTxn, filter: TxnFilter): boolean {
   if (filter.categoryId !== undefined && txn.categoryId !== filter.categoryId) return false;
   if (filter.subcategoryId !== undefined && txn.subcategoryId !== filter.subcategoryId) return false;
   if (filter.account !== undefined && txn.accountName !== filter.account) return false;
+  if (filter.card && !matchesCardActivity(txn, filter.card, txn.legacyCardAccountName)) return false;
   if (filter.personId !== undefined && txn.personId !== filter.personId) return false;
-  if (filter.direction !== undefined && txn.direction !== filter.direction) return false;
+  if (filter.direction !== undefined && activityDirection(txn) !== filter.direction) return false;
   if (filter.isRefund !== undefined && txn.isRefund !== filter.isRefund) return false;
   if (filter.needsReview !== undefined && txn.needsReview !== filter.needsReview) return false;
   if (filter.minPaise !== undefined && txn.paise < filter.minPaise) return false;
@@ -142,6 +152,7 @@ export function isEmptyFilter(filter: TxnFilter): boolean {
     filter.categoryId === undefined &&
     filter.subcategoryId === undefined &&
     filter.account === undefined &&
+    filter.card === undefined &&
     filter.personId === undefined &&
     filter.direction === undefined &&
     filter.isRefund === undefined &&

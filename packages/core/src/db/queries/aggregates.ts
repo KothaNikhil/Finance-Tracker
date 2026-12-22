@@ -12,8 +12,8 @@
  *  - refunds (`direction = 'in'` AND `is_refund = 1`) are tallied separately, never as income.
  * `netSpentPaise = spentPaise − refundPaise` is computed in JS by the caller (keeps the SQL flat).
  *
- * Credit-card statement purchases carry NO transfer role, so they are ordinary expenses here and in
- * the pure predicate; it is the bank bill payment that is excluded once linked to its statement.
+ * Card purchases are ordinary expenses. New bank bill payments are excluded as self-transfers,
+ * without a statement link; legacy linked payments keep their existing exclusion role.
  */
 
 import { and, desc, eq, isNotNull, sql, type SQL } from 'drizzle-orm';

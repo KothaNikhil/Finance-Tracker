@@ -135,6 +135,8 @@ function filterableTxn(row: Fixture): FilterableTxn & { id: number } {
     categoryId: row.categoryId ?? null,
     subcategoryId: null,
     accountName: row.accountName ?? null,
+    transferRole: row.transferRole ?? null,
+    linkedImportId: row.linkedImportId ?? null,
     personId: row.personId ?? null,
     rawDetails: '',
     counterpartyVpa: null,

@@ -6,6 +6,13 @@
 
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
+import {
+  CARD_CREDIT_LABELS,
+  canSetCardPaymentDestination,
+  cardActivityOptions,
+  cardCreditLabel,
+  type CardCreditLabel,
+} from '../analytics/card-activity';
 import { nextDataUpdatedAt } from './data-updated-at';
 import {
   assertWritable,
@@ -41,7 +48,9 @@ import {
   type LearnedRule,
   type MatcherType,
 } from '../categorize';
+import { classifyImportCardPayment } from '../import/card-payments';
 import type { NormalizedTxn } from '../import/types';
+import { cardAccountNamesQuery } from './queries/cards';
 import {
   isPrincipal,
   isTransferRole,
@@ -206,18 +215,21 @@ function categorizeTxn(t: NormalizedTxn, index: CategoryIndex, learned: LearnedR
  * decides on. Applies to every source, incl. Paytm.
  */
 function importedRow(
-  txn: NormalizedTxn,
+  rawTxn: NormalizedTxn,
   importId: number | null,
   index: CategoryIndex,
   learned: LearnedRule[],
   createdAt: string,
 ): NewTransactionRow {
+  const txn = classifyImportCardPayment(rawTxn);
   const guess = categorizeTxn(txn, index, learned);
   return {
     isoDate: txn.isoDate,
     time: txn.time,
     paise: txn.paise,
     direction: txn.direction,
+    originalDirection: txn.originalDirection,
+    cardPaymentDestination: txn.cardPaymentDestination,
     kind: txn.kind,
     categoryId: guess.categoryId,
     subcategoryId: guess.subcategoryId,
@@ -235,7 +247,7 @@ function importedRow(
     dedupeKey: txn.dedupeKey,
     importId,
     autoCategorized: guess.categoryId != null,
-    needsReview: guess.needsReview || txn.kind === 'self' || txn.kind === 'sent',
+    needsReview: txn.originalDirection !== 'out' && (guess.needsReview || txn.kind === 'self' || txn.kind === 'sent'),
     createdAt,
   };
 }
@@ -246,7 +258,7 @@ function importedRow(
  * an `imports` row and every inserted transaction is stamped with its `import_id`, so the whole
  * import can be reverted later ({@link revertImport}).
  */
-/** Card-statement metadata recorded on a credit-card import batch (for bill-payment linking). */
+/** Metadata read from a card statement, independent of any bill payment. */
 export interface CardStatementMeta {
   cardLast4: string | null;
   statementMonth: string | null; // 'YYYY-MM'
@@ -280,7 +292,7 @@ export function saveTransactions(
 
   // Record the import batch first so its id can stamp the rows (only when this came from a real
   // import — a null label means "don't track", e.g. an internal insert). Credit-card imports also
-  // stamp the statement's card/month/total-due, used later to link the bank bill-payment to it.
+  // stamp the statement's card/month/total-due for import history.
   const added = db.transaction((tx) => {
     let importId: number | null = null;
     if (sourceLabel !== null) {
@@ -483,31 +495,6 @@ export function revertImport(importId: number): number {
   db.delete(imports).where(inArray(imports.id, importIds)).run();
   touchDataUpdatedAt();
   return ids.length;
-}
-
-/**
- * Link a bank bill-payment transaction to the credit-card statement (import batch) it settled: the
- * bank row becomes a `cc_payment` transfer (excluded from Spent), and tapping it can drill into that
- * statement's card spends. Mutually exclusive with a loan attachment (clears loan links).
- */
-export function linkTxnToCardStatement(bankTxnId: number, importId: number): void {
-  const db = getDb();
-  db.delete(loanAllocations).where(eq(loanAllocations.txnId, bankTxnId)).run();
-  db.update(transactions)
-    .set({ linkedImportId: importId, transferRole: 'cc_payment', loanId: null, needsReview: false })
-    .where(eq(transactions.id, bankTxnId))
-    .run();
-  touchDataUpdatedAt();
-}
-
-/** Undo {@link linkTxnToCardStatement}: clear the link and the `cc_payment` role. */
-export function unlinkCardStatement(bankTxnId: number): void {
-  getDb()
-    .update(transactions)
-    .set({ linkedImportId: null, transferRole: null })
-    .where(eq(transactions.id, bankTxnId))
-    .run();
-  touchDataUpdatedAt();
 }
 
 /** Outcome of reconciling an import's duplicates against already-stored rows. */
@@ -1411,6 +1398,36 @@ export function setTransactionRefund(txnId: number, isRefund: boolean): void {
   touchDataUpdatedAt();
 }
 
+/** A card credit's label doesn't change whether it counts as a spending offset. */
+export function setCardCreditLabel(txnId: number, label: CardCreditLabel): void {
+  const db = getDb();
+  const row = db.select().from(transactions).where(eq(transactions.id, txnId)).get();
+  if (!row || !cardCreditLabel(row) || !CARD_CREDIT_LABELS.includes(label)) {
+    throw new Error('Choose a valid label for a credit from a card statement.');
+  }
+  db.update(transactions)
+    .set({ cardCreditLabel: label === 'Received' ? null : label })
+    .where(eq(transactions.id, txnId))
+    .run();
+  touchDataUpdatedAt();
+}
+
+/** Set the destination on a self-transfer, without linking it to any statement. */
+export function setCardPaymentDestination(txnId: number, key: string | null): void {
+  const db = getDb();
+  const row = db.select().from(transactions).where(eq(transactions.id, txnId)).get();
+  if (!row || !canSetCardPaymentDestination(row)) {
+    throw new Error('Mark this payment as a self-transfer before choosing a destination card.');
+  }
+  if (key !== null && key !== row.cardPaymentDestination &&
+    !cardActivityOptions(cardAccountNamesQuery(db).all().map(({ accountName }) => accountName))
+      .some((option) => option.key === key)) {
+    throw new Error('Choose a card from an imported card statement.');
+  }
+  db.update(transactions).set({ cardPaymentDestination: key }).where(eq(transactions.id, txnId)).run();
+  touchDataUpdatedAt();
+}
+
 /**
  * Mark a transaction as a self-transfer (money moved between your own accounts) or undo that. A
  * self-transfer is `direction='self'`, which every total — the pure `analytics` functions AND the
@@ -1436,7 +1453,7 @@ export function setTransactionSelfTransfer(txnId: number, isSelf: boolean): void
   } else {
     if (row.direction !== 'self') return; // not a self-transfer — nothing to undo
     db.update(transactions)
-      .set({ direction: row.originalDirection ?? 'out', originalDirection: null })
+      .set({ direction: row.originalDirection ?? 'out', originalDirection: null, cardPaymentDestination: null })
       .where(eq(transactions.id, txnId))
       .run();
   }

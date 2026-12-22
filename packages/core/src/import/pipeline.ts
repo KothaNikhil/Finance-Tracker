@@ -11,6 +11,7 @@ import type {
   LearnedRule,
   SuggestionVia,
 } from '../categorize/types';
+import { classifyImportCardPayment } from './card-payments';
 import { partitionDuplicates } from './dedupe';
 import type { NormalizedTxn, SheetLike, SourceAdapter } from './types';
 
@@ -143,7 +144,8 @@ export function dryRunImportPreview(
 ): ImportDryRun {
   let reviewCount = 0;
   const learnedRules = [...learned];
-  const rows = preview.newTxns.map((txn): ImportPreviewRow => {
+  const rows = preview.newTxns.map((rawTxn): ImportPreviewRow => {
+    const txn = classifyImportCardPayment(rawTxn);
     const suggestion = categorize(
       {
         kind: txn.kind,
@@ -157,8 +159,8 @@ export function dryRunImportPreview(
       index,
       learnedRules,
     );
-    const needsReview =
-      suggestion.needsReview || txn.kind === 'self' || txn.kind === 'sent';
+    const needsReview = txn.originalDirection !== 'out' &&
+      (suggestion.needsReview || txn.kind === 'self' || txn.kind === 'sent');
     if (needsReview) reviewCount++;
 
     const category =

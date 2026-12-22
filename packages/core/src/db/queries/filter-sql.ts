@@ -11,11 +11,35 @@
  * bucket (uncategorized / no sub-category / not-assigned).
  */
 
-import { and, eq, gte, isNull, lte, sql, type SQL } from 'drizzle-orm';
-import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { and, eq, gte, inArray, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
+import { alias, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import type { MonthKey, TxnFilter } from '../../analytics';
+import type { CardActivityScope } from '../../analytics/card-activity';
 import { transactions as t } from '../schema';
+
+const legacyCard = alias(t, 'legacy_card_row');
+
+function cardCondition(card: CardActivityScope): SQL | undefined {
+  const statementRows = and(eq(t.source, 'cc'), inArray(t.accountName, card.statementAccounts));
+  if (!card.includePayments) return statementRows;
+  const legacyMatch = sql`exists (
+    select 1 from ${t} as ${sql.identifier('legacy_card_row')}
+    where ${legacyCard.importId} = ${t.linkedImportId}
+      and ${legacyCard.source} = 'cc'
+      and ${inArray(legacyCard.accountName, card.statementAccounts)}
+  )`;
+  return or(statementRows, and(ne(t.source, 'cc'), or(
+    and(eq(t.direction, 'self'), eq(t.cardPaymentDestination, card.key)),
+    legacyMatch,
+  )));
+}
+
+// Keep the stored in/out sides on legacy rows while exposing them consistently as transfers.
+const ACTIVITY_DIRECTION = sql`case
+  when ${t.transferRole} in ('cc_payment', 'cc_payment_received') or ${t.linkedImportId} is not null then 'self'
+  else ${t.direction}
+end`;
 
 /** Zero-pad a 1-based month to two digits. */
 function pad(month: number): string {
@@ -64,7 +88,8 @@ export function buildTxnConditions(f: TxnFilter): SQL | undefined {
   if (f.subcategoryId !== undefined) parts.push(eqOrNull(t.subcategoryId, f.subcategoryId));
   if (f.personId !== undefined) parts.push(eqOrNull(t.personId, f.personId));
   if (f.account !== undefined) parts.push(eq(t.accountName, f.account));
-  if (f.direction !== undefined) parts.push(eq(t.direction, f.direction));
+  if (f.card !== undefined) parts.push(cardCondition(f.card));
+  if (f.direction !== undefined) parts.push(eq(ACTIVITY_DIRECTION, f.direction));
   if (f.isRefund !== undefined) parts.push(eq(t.isRefund, f.isRefund));
   if (f.needsReview !== undefined) parts.push(eq(t.needsReview, f.needsReview));
   if (f.minPaise !== undefined) parts.push(gte(t.paise, f.minPaise));

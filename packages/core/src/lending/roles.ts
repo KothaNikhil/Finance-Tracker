@@ -28,8 +28,8 @@ export type TransferRole =
   | 'donation_given' // pure outflow (real spend)
   | 'donation_received' // pure inflow (real income)
   // Credit-card bill payment (NOT lending). Both legs are transfers, excluded from Spent/Received:
-  | 'cc_payment' // bank → card: the bank statement's bill-payment debit (set when linking, Phase B)
-  | 'cc_payment_received'; // the card statement's own incoming payment leg (mirror of `cc_payment`)
+  | 'cc_payment' // legacy linked bank bill payment; new payments use direction='self'
+  | 'cc_payment_received'; // the credit-card statement's incoming payment line
 
 /** Every role, in the order the picker shows them (money out first, then money in). */
 export const ALL_ROLES: readonly TransferRole[] = [

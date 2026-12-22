@@ -1,6 +1,6 @@
 import { CREATE_TABLES_SQL } from './schema';
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export interface MigrationDatabase {
   execute(sql: string): void;
@@ -47,6 +47,8 @@ export function migrateSchema(database: MigrationDatabase): void {
   addColumn(database, 'transactions', 'linked_import_id', 'INTEGER');
   addColumn(database, 'transactions', 'note', 'TEXT');
   addColumn(database, 'transactions', 'original_direction', 'TEXT');
+  addColumn(database, 'transactions', 'card_payment_destination', 'TEXT');
+  addColumn(database, 'transactions', 'card_credit_label', 'TEXT');
   addColumn(database, 'imports', 'card_last4', 'TEXT');
   addColumn(database, 'imports', 'statement_month', 'TEXT');
   addColumn(database, 'imports', 'total_due_paise', 'INTEGER');

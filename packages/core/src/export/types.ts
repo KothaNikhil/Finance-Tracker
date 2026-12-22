@@ -9,6 +9,7 @@
  */
 
 import type { Direction } from '../domain/money';
+import type { cardActivityLabel } from '../analytics/card-activity';
 
 /** A cell is either plain text/number or a money amount (which the writer formats as ₹). */
 export type CellKind = 'text' | 'money';
@@ -50,6 +51,8 @@ export interface ExportTxn {
   /** Portion included in totals; defaults to the full amount for backwards-compatible callers. */
   countablePaise?: number;
   direction: Direction; // in | out | self
+  /** Card-specific display label, independent of how the row counts. */
+  activityLabel?: ReturnType<typeof cardActivityLabel>;
   isRefund: boolean;
   counterparty: string;
   categoryName: string;

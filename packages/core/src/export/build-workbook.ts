@@ -73,6 +73,7 @@ function addTotals(t: Totals, txn: ExportTxn): void {
 
 /** Human label for a transaction's direction/kind, shown in the "Type" column. */
 function typeLabel(txn: ExportTxn): string {
+  if (txn.activityLabel) return txn.activityLabel;
   if (txn.direction === 'self') return 'Transfer';
   if (txn.direction === 'in') return txn.isRefund ? 'Refund' : 'Received';
   return 'Spent';
