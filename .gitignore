@@ -16,3 +16,4 @@ dist/
 web/test-results/
 web/playwright-report/
 web/.screens/
+test-site/
