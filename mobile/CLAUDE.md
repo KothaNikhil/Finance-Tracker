@@ -17,5 +17,8 @@
   totals, breakdowns, and Excel export. In the card view, **Received** shows card credits, not income.
 - `src/app/import.tsx` stores any preview correction by dedupe key and reapplies it after the save
   rechecks duplicates. A bank bill payment is a self-transfer; the card statement is independent.
+  A later file can still turn an undecided payment into a self-transfer.
 - The transaction detail offers **Received**, **Refund**, and **Cashback** for card credits.
-  These choices change the label only. Historical bill links are read-only.
+  These choices change the label only. A card credit also has the Money Lent control. Historical
+  bill links are read-only and show statement due, linked payment and difference.
+- `restoreFromBytes` rejects a database with a newer schema version before touching live data.

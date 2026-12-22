@@ -55,13 +55,22 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 - Store money as whole paise (integers). Use the helpers in `core/domain/money.ts`.
 - Schema changes go in `core/db/schema.ts` and `migrations.ts`, with a higher
   `CURRENT_SCHEMA_VERSION`. An app that is older than the file refuses to open it, so plan to release
-  both apps.
+  both apps. Phone restore and Drive save also refuse a newer file (`assertSupportedSchemaVersion`,
+  `sqliteFileSchemaVersion`). Phone builds older than this guard drop new columns, so update every
+  phone before the website writes a newer schema (`docs/BUILD.md`).
 - Never commit real statements. `Refernce sample data/` (spelled that way) is ignored by git.
 - Card bill payments are ordinary self-transfers with an optional card destination, never a new
   statement link. `import/card-payments.ts` projects the same classification in preview and save
   after dedupe. `analytics/card-activity.ts` handles card identity, labels and Activity scope.
+- The same payment can arrive from two files. `shareCardPaymentEvidence` covers one batch;
+  `cardPaymentFromDuplicate` covers later imports, but only while `card_payment_undecided` is set.
+  Any repository write that records a user's choice about such a row must spread `USER_DECIDED`.
+- A chosen card is stored as `account:<statement name>`. `axis:<last4>` comes only from a bank
+  description and matches only while one card has that number. Match with `destinationKeys`.
 - Card credit labels do not change `isRefund`, which still controls the spending offset. Keep
-  legacy links read-only and preserve the original counting flags on old rows.
+  legacy links read-only and preserve the original counting flags on old rows. A card credit keeps
+  its Money lent control, and the loan decides how much of it counts.
+- A card view export (`cardView`) has Spent, Received (card credits) and Net spent, like Activity.
 
 **View only (edit lock)**
 - One device edits at a time. Others are view only.
