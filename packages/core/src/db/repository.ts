@@ -48,7 +48,11 @@ import {
   type LearnedRule,
   type MatcherType,
 } from '../categorize';
-import { classifyImportCardPayment } from '../import/card-payments';
+import {
+  canSetImportCardPayment,
+  cardPaymentFromDuplicate,
+  classifyImportCardPayment,
+} from '../import/card-payments';
 import type { NormalizedTxn } from '../import/types';
 import { cardAccountNamesQuery } from './queries/cards';
 import {
@@ -192,6 +196,9 @@ export function touchDataUpdatedAt(): void {
   setDataUpdatedAt(nextDataUpdatedAt(getDataUpdatedAt()));
 }
 
+/** Spread into any write where the user says how a transaction counts, so imports leave it alone. */
+const USER_DECIDED = { cardPaymentUndecided: false } as const;
+
 /** Run the auto-categorizer over one normalized transaction (shared by save + enrich). */
 function categorizeTxn(t: NormalizedTxn, index: CategoryIndex, learned: LearnedRule[]) {
   return categorize(
@@ -230,6 +237,7 @@ function importedRow(
     direction: txn.direction,
     originalDirection: txn.originalDirection,
     cardPaymentDestination: txn.cardPaymentDestination,
+    cardPaymentUndecided: canSetImportCardPayment(rawTxn) && rawTxn.cardPaymentOverride === undefined,
     kind: txn.kind,
     categoryId: guess.categoryId,
     subcategoryId: guess.subcategoryId,
@@ -530,6 +538,11 @@ export function reconcileDuplicatesFromImport(dupes: NormalizedTxn[]): Reconcile
     const s = db
       .select({
         id: transactions.id,
+        paise: transactions.paise,
+        direction: transactions.direction,
+        originalDirection: transactions.originalDirection,
+        cardPaymentDestination: transactions.cardPaymentDestination,
+        cardPaymentUndecided: transactions.cardPaymentUndecided,
         categoryId: transactions.categoryId,
         rawTag: transactions.rawTag,
         remarks: transactions.remarks,
@@ -540,6 +553,22 @@ export function reconcileDuplicatesFromImport(dupes: NormalizedTxn[]): Reconcile
       .where(eq(transactions.dedupeKey, d.dedupeKey))
       .get();
     if (!s) continue;
+    const payment = cardPaymentFromDuplicate(s, d);
+    if (payment) {
+      // A card payment counts nowhere, so there is no category to disagree about.
+      const addsTag = !s.rawTag?.trim() && !!d.rawTag?.trim();
+      if (!payment.changesCounting && !addsTag) continue;
+      db.update(transactions)
+        .set({
+          ...payment.values,
+          rawTag: addsTag ? d.rawTag : s.rawTag,
+          remarks: s.remarks?.trim() ? s.remarks : d.remarks,
+        })
+        .where(eq(transactions.id, s.id))
+        .run();
+      updated++;
+      continue;
+    }
     // A definite user decision (category set OR cleared) is sacred — never override it.
     if (s.autoCategorized === false && s.needsReview === false) continue;
 
@@ -595,6 +624,28 @@ export function reconcileDuplicatesFromImport(dupes: NormalizedTxn[]): Reconcile
   return { updated, flagged };
 }
 
+/** Stored payments this import would change to card self-transfers, or give a destination card. */
+export function countPendingCardPayments(dupes: readonly NormalizedTxn[]): number {
+  if (dupes.length === 0) return 0;
+  const db = getDb();
+  const pending = new Set<string>();
+  for (const d of dupes) {
+    const stored = db
+      .select({
+        paise: transactions.paise,
+        direction: transactions.direction,
+        originalDirection: transactions.originalDirection,
+        cardPaymentDestination: transactions.cardPaymentDestination,
+        cardPaymentUndecided: transactions.cardPaymentUndecided,
+      })
+      .from(transactions)
+      .where(eq(transactions.dedupeKey, d.dedupeKey))
+      .get();
+    if (stored && cardPaymentFromDuplicate(stored, d)?.changesCounting) pending.add(d.dedupeKey);
+  }
+  return pending.size;
+}
+
 /** Upsert a single learned rule (increments hit count when the mapping is reinforced). */
 function upsertRule(
   matcherType: MatcherType,
@@ -632,7 +683,7 @@ export function setTransactionCategory(
 ): void {
   const db = getDb();
   db.update(transactions)
-    .set({ categoryId, subcategoryId, needsReview: false, autoCategorized: false })
+    .set({ categoryId, subcategoryId, needsReview: false, autoCategorized: false, ...USER_DECIDED })
     .where(eq(transactions.id, txnId))
     .run();
   touchDataUpdatedAt();
@@ -828,6 +879,7 @@ export function attachTransactionToLoan(txnId: number, loanId: number, part: Loa
     transferRole: role,
     personId: meta.personId,
     needsReview: false,
+    ...USER_DECIDED,
   };
   const row = db.select({ source: transactions.source }).from(transactions).where(eq(transactions.id, txnId)).get();
   if (row?.source === 'manual') patch.direction = roleDirection(role);
@@ -911,6 +963,7 @@ export function splitTransactionAcrossLoans(
     transferRole: role,
     personId: personIds.size === 1 ? metas[0].meta!.personId : null,
     needsReview: false,
+    ...USER_DECIDED,
   };
   if (source.source === 'manual') patch.direction = roleDirection(role);
 
@@ -1197,7 +1250,7 @@ export function acceptTransactionReview(txnId: number): void {
     .get();
   if (!row) return;
   db.update(transactions)
-    .set({ needsReview: false, autoCategorized: false })
+    .set({ needsReview: false, autoCategorized: false, ...USER_DECIDED })
     .where(eq(transactions.id, txnId))
     .run();
   touchDataUpdatedAt();
@@ -1212,7 +1265,7 @@ export function acceptAllReviews(): number {
     .where(eq(transactions.needsReview, true))
     .get();
 
-  getDb().update(transactions).set({ needsReview: false }).where(eq(transactions.needsReview, true)).run();
+  getDb().update(transactions).set({ needsReview: false, ...USER_DECIDED }).where(eq(transactions.needsReview, true)).run();
   touchDataUpdatedAt();
   return pending?.n ?? 0;
 }
@@ -1424,7 +1477,7 @@ export function setCardPaymentDestination(txnId: number, key: string | null): vo
       .some((option) => option.key === key)) {
     throw new Error('Choose a card from an imported card statement.');
   }
-  db.update(transactions).set({ cardPaymentDestination: key }).where(eq(transactions.id, txnId)).run();
+  db.update(transactions).set({ cardPaymentDestination: key, ...USER_DECIDED }).where(eq(transactions.id, txnId)).run();
   touchDataUpdatedAt();
 }
 
@@ -1447,13 +1500,13 @@ export function setTransactionSelfTransfer(txnId: number, isSelf: boolean): void
   if (isSelf) {
     if (row.direction === 'self') return; // already a self-transfer
     db.update(transactions)
-      .set({ originalDirection: row.originalDirection ?? row.direction, direction: 'self', needsReview: false })
+      .set({ originalDirection: row.originalDirection ?? row.direction, direction: 'self', needsReview: false, ...USER_DECIDED })
       .where(eq(transactions.id, txnId))
       .run();
   } else {
     if (row.direction !== 'self') return; // not a self-transfer — nothing to undo
     db.update(transactions)
-      .set({ direction: row.originalDirection ?? 'out', originalDirection: null, cardPaymentDestination: null })
+      .set({ direction: row.originalDirection ?? 'out', originalDirection: null, cardPaymentDestination: null, ...USER_DECIDED })
       .where(eq(transactions.id, txnId))
       .run();
   }
@@ -1464,7 +1517,7 @@ export function setTransactionSelfTransfer(txnId: number, isSelf: boolean): void
 export function clearTransactionCategory(txnId: number): void {
   getDb()
     .update(transactions)
-    .set({ categoryId: null, subcategoryId: null, autoCategorized: false, needsReview: false })
+    .set({ categoryId: null, subcategoryId: null, autoCategorized: false, needsReview: false, ...USER_DECIDED })
     .where(eq(transactions.id, txnId))
     .run();
   touchDataUpdatedAt();

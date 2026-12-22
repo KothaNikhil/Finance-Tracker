@@ -76,6 +76,7 @@ const txn = {
   linkedImportId: null,
   cardCreditLabel: null,
   cardPaymentDestination: null,
+  cardPaymentUndecided: false,
   rawDetails: '',
   rawTag: null,
   remarks: null,

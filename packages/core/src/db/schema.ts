@@ -107,6 +107,9 @@ export const transactions = sqliteTable('transactions', {
   linkedImportId: integer('linked_import_id'),
   cardPaymentDestination: text('card_payment_destination'),
   cardCreditLabel: text('card_credit_label').$type<CardCreditLabel>(),
+  // Imported, and nobody has chosen how it counts yet: a later statement with a clearer
+  // description may still mark it as a card payment.
+  cardPaymentUndecided: integer('card_payment_undecided', { mode: 'boolean' }).notNull().default(false),
   rawDetails: text('raw_details').notNull().default(''),
   rawTag: text('raw_tag'),
   remarks: text('remarks'),
@@ -254,6 +257,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   linked_import_id INTEGER,
   card_payment_destination TEXT,
   card_credit_label TEXT,
+  card_payment_undecided INTEGER NOT NULL DEFAULT 0,
   raw_details TEXT NOT NULL DEFAULT '',
   raw_tag TEXT,
   remarks TEXT,

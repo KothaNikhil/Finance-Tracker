@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { Link } from 'react-router-dom';
 import { eq, inArray } from 'drizzle-orm';
 import { dryRunImportPreview, runImport, type ImportPreview, type ImportPreviewRow } from '@finance-tracker/core/import/pipeline';
-import { canSetImportCardPayment, classifyImportCardPayment, setImportCardPayment } from '@finance-tracker/core/import/card-payments';
+import { canSetImportCardPayment, classifyImportCardPayment, setImportCardPayment, shareCardPaymentEvidence } from '@finance-tracker/core/import/card-payments';
 import { activityDirection, cardActivityLabel, cardPaymentDestinationLabel } from '@finance-tracker/core/analytics/card-activity';
 import { IMPORT_ADAPTERS, IMPORT_FORMATS } from '@finance-tracker/core/import/formats';
 import { isEncryptedWorkbook, decryptWorkbook, WrongPasswordError } from '@finance-tracker/core/import/decrypt';
@@ -17,6 +17,7 @@ import {
   getExistingDedupeKeys,
   getLastImport,
   getLearnedRules,
+  countPendingCardPayments,
   reconcileDuplicatesFromImport,
   revertImport,
   saveImportBatch,
@@ -120,7 +121,7 @@ function readBytes(file: File, onProgress: (fraction: number) => void): Promise<
 
 function calculatePreviews(files: ImportFile[]): ImportFile[] {
   const keys = getExistingDedupeKeys();
-  return files.map((item) => {
+  const previews = files.map((item): ImportFile => {
     if (!item.sheets || item.status === 'reading' || item.status === 'locked' || item.status === 'error' || item.status === 'saved') return item;
     try {
       const preview = runImport(item.sheets, IMPORT_ADAPTERS, keys);
@@ -131,6 +132,10 @@ function calculatePreviews(files: ImportFile[]): ImportFile[] {
       return { ...item, preview: undefined, status: 'error', message: error instanceof Error ? error.message : String(error) };
     }
   });
+  const duplicates = previews.flatMap((item) => item.status === 'ready' ? item.preview?.duplicates ?? [] : []);
+  return previews.map((item) => item.status === 'ready' && item.preview
+    ? { ...item, preview: { ...item.preview, newTxns: shareCardPaymentEvidence(item.preview.newTxns, duplicates) } }
+    : item);
 }
 
 function signedPaise(txn: NormalizedTxn): number {
@@ -325,6 +330,9 @@ export function ImportPage() {
   const reviewRows = newRows.filter(needsCategory);
   const visibleRows = tab === 'review' ? reviewRows : newRows;
   const totalToSave = pendingRows.length;
+  const paymentsToUpdate = countPendingCardPayments(
+    previewFiles.flatMap((item) => item.status === 'ready' ? item.preview?.duplicates ?? [] : []),
+  );
   const reviewCount = includedRows.filter(needsCategory).length;
   const totalDuplicates = duplicateRows.length;
   const selfTransferCount = includedRows.filter((entry) => !isDeleted(entry) && activityDirection(displayTxn(entry)) === 'self').length;
@@ -533,7 +541,7 @@ export function ImportPage() {
   };
 
   const save = async () => {
-    if (saving || totalToSave === 0 || readOnly) return;
+    if (saving || (totalToSave === 0 && paymentsToUpdate === 0) || readOnly) return;
     setBusy(true);
     setError('');
     setNotice(null);
@@ -547,14 +555,15 @@ export function ImportPage() {
       }));
       const added = await saveImportBatch(batch, { onProgress: setSaveProgress, pause: yieldToBrowser });
       const importId = added > 0 ? getLastImport()?.id ?? null : null;
-      const duplicates = ready.flatMap((item) => item.preview?.duplicates ?? []);
-      const reconciled = reconcileDuplicatesFromImport(duplicates);
       const savedKeys = new Set(batch.flatMap((file) => file.txns.map((txn) => txn.dedupeKey)));
       for (const [dedupeKey, choice] of Object.entries(choices)) {
         if (!savedKeys.has(dedupeKey)) continue;
         const txnId = lookupTxnId(dedupeKey);
         if (txnId != null) setTransactionCategory(txnId, choice.categoryId, choice.subcategoryId);
       }
+      // After the preview choices, so a category the user picked is never changed by the other file.
+      const duplicates = ready.flatMap((item) => item.preview?.duplicates ?? []);
+      const reconciled = reconcileDuplicatesFromImport(duplicates);
       const learned = getLearnedRules();
       const review = batch.reduce((sum, file) => sum + dryRunImportPreview({ newTxns: file.txns }, index, learned).rows.filter((row) =>
         row.needsReview && choices[row.txn.dedupeKey] == null,
@@ -675,11 +684,13 @@ export function ImportPage() {
         </div>
 
         {saved && <div className="banner banner--success banner--wrap" role="status"><Icon name="check_circle" />
-          <div className="banner__copy"><div className="t-small-em">Saved {saved.added} transaction{saved.added === 1 ? '' : 's'}{saved.importId != null ? ` · import #${saved.importId}` : ''}</div>
-            <div className="t-small muted">
+          <div className="banner__copy"><div className="t-small-em">{saved.added > 0
+            ? `Saved ${saved.added} transaction${saved.added === 1 ? '' : 's'}${saved.importId != null ? ` · import #${saved.importId}` : ''}`
+            : `Updated ${saved.updated} already-imported transaction${saved.updated === 1 ? '' : 's'}`}</div>
+            <div className="t-small muted">{saved.added > 0 ? <>
               From {saved.files} file{saved.files === 1 ? '' : 's'}, written to finance-live.db on Drive. {saved.review} need{saved.review === 1 ? 's' : ''} a category.
               {saved.updated > 0 && ` ${saved.updated} already-imported transaction${saved.updated === 1 ? ' was' : 's were'} updated${saved.flagged ? `; ${saved.flagged} need review` : ''}.`}
-            </div></div>
+            </> : 'No new transactions. The changes are written to finance-live.db on Drive.'}</div></div>
           {saved.review > 0 && <Link className="banner__action" to="/transactions?review=1">Review {saved.review}</Link>}
           {saved.importId != null && <button type="button" className="banner__action" style={{ color: 'var(--text-secondary)' }} disabled={readOnly} aria-disabled={readOnly || undefined} title={readOnly ? VIEW_ONLY_HINT : undefined} onClick={() => askRevert(saved.importId!)}>Revert</button>}
         </div>}
@@ -865,8 +876,10 @@ export function ImportPage() {
               <div className="sum__row"><span className="t-small muted">Date range</span><span className="t-small-em">{dateRange(allDates, true)}</span></div>
               {isSaved
                 ? <button type="button" className="btn btn--block" onClick={openChooser}><Icon name="add" />Import more files</button>
-                : <button type="button" className="btn btn--primary btn--block" disabled={saving || totalToSave === 0 || readOnly} aria-disabled={readOnly || undefined} onClick={() => void save()}>
-                  <Icon name="cloud_upload" />{saving ? 'Saving…' : `Save ${totalToSave} transaction${totalToSave === 1 ? '' : 's'}`}
+                : <button type="button" className="btn btn--primary btn--block" disabled={saving || (totalToSave === 0 && paymentsToUpdate === 0) || readOnly} aria-disabled={readOnly || undefined} onClick={() => void save()}>
+                  <Icon name="cloud_upload" />{saving ? 'Saving…' : totalToSave === 0 && paymentsToUpdate > 0
+                    ? `Update ${paymentsToUpdate} card payment${paymentsToUpdate === 1 ? '' : 's'}`
+                    : `Save ${totalToSave} transaction${totalToSave === 1 ? '' : 's'}`}
                 </button>}
               {saveProgress && <div className="col gap-1">
                 <div className="progress" role="progressbar" aria-label="Saving transactions" aria-valuemin={0} aria-valuemax={saveProgress.total} aria-valuenow={saveProgress.saved}>

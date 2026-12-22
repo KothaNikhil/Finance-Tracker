@@ -71,6 +71,8 @@ export interface NormalizedTxn {
   originalDirection?: 'out' | null;
   cardPaymentDestination?: string | null;
   cardPaymentOverride?: boolean;
+  /** Description of the same payment in another file of this import. */
+  cardPaymentEvidence?: string;
   /** Stable key used to detect duplicates across imports. */
   dedupeKey: string;
 }
