@@ -1143,7 +1143,7 @@ function TransactionDetail({
   const cardLabel = cardActivityLabel(txn);
   const to = paymentDestination(txn, cardOptions, legacyAccounts);
   const canEditDestination = canSetCardPaymentDestination(txn) && !lent;
-  const isCardTransfer = isSelf && (txn.source === 'cc' || txn.linkedImportId != null || txn.transferRole === 'cc_payment' || txn.cardPaymentDestination != null);
+  const isCardTransfer = isSelf && (txn.transferRole === 'cc_payment_received' || txn.linkedImportId != null || txn.transferRole === 'cc_payment' || txn.cardPaymentDestination != null);
   const personNameOf = (id: number) => peopleRows.find((item) => item.id === id)?.name ?? 'Someone';
   const loanLabel = (loan: LoanRow) => `${personNameOf(loan.personId)}${loan.name ? ` · ${loan.name}` : ''} · ${loan.kind === 'borrowed' ? 'borrowed' : 'lent'}`;
   const loanName = (id: number | null) => { const loan = loans.find((item) => item.id === id); return loan ? loanLabel(loan) : `Loan #${id}`; };
@@ -1225,7 +1225,8 @@ function TransactionDetail({
       { key: 'lent', icon: 'group', label: 'Money lent', on: lent, disabled: isCardTransfer, toggle: toggleLending },
     ]
     : [
-      { key: 'refund', icon: 'undo', label: 'Refund', on: txn.isRefund, disabled: isSelf, toggle: () => run(() => setTransactionRefund(txn.id, !txn.isRefund)) },
+      // On a labelled card credit the label already says "refund"; a loan decides how much counts.
+      ...(creditLabel && lent ? [] : [{ key: 'refund', icon: 'undo' as const, label: creditLabel ? 'Reduces spending' : 'Refund', on: txn.isRefund, disabled: isSelf, toggle: () => run(() => setTransactionRefund(txn.id, !txn.isRefund)) }]),
       selfChip,
       { key: 'lent', icon: 'group', label: 'Money lent', on: lent, disabled: isCardTransfer, toggle: toggleLending },
     ];
@@ -1296,9 +1297,9 @@ function TransactionDetail({
             </fieldset>
           </div>}
 
-          <div className="dp-section"><span className="t-overline muted">{creditLabel ? 'MONEY LENT' : 'HOW IT’S COUNTED'}</span>
+          <div className="dp-section"><span className="t-overline muted">HOW IT’S COUNTED</span>
             <div className="toggle-chips">
-              {chips.filter((chip) => !creditLabel || chip.key === 'lent').map((chip) => (
+              {chips.map((chip) => (
                 <button type="button" key={chip.key} className={`tchip${chip.on ? ' is-on' : ''}`} aria-pressed={chip.on} disabled={chip.disabled || readOnly} aria-disabled={readOnly || undefined} title={readOnly ? VIEW_ONLY_HINT : undefined} onClick={chip.toggle}>
                   <Icon name={chip.on ? 'check' : chip.icon} />{chip.label}
                 </button>

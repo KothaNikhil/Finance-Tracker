@@ -19,6 +19,9 @@
   rechecks duplicates. A bank bill payment is a self-transfer; the card statement is independent.
   A later file can still turn an undecided payment into a self-transfer.
 - The transaction detail offers **Received**, **Refund**, and **Cashback** for card credits.
-  These choices change the label only. A card credit also has the Money Lent control. Historical
+  These choices change the label only. A card credit also keeps the counting chips: **Self-transfer**,
+  **Money Lent**, and the offset (`isRefund`) chip, named **Reduces spending** there and hidden while
+  the credit is on a loan. Only real card payments have no chips; a card row marked self-transfer by
+  hand can be unmarked. Historical
   bill links are read-only and show statement due, linked payment and difference.
 - `restoreFromBytes` rejects a database with a newer schema version before touching live data.

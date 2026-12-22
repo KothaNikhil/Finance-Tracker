@@ -164,10 +164,13 @@ npx vite preview                 # serves web\dist at http://localhost:4173
 
 ### Publish the website (Cloudflare Pages)
 
-When a release raises `CURRENT_SCHEMA_VERSION`, install the new phone build on every phone first,
-then publish the website. A phone build from before schema 4 does not check the version of the Drive
-file: it silently drops the columns it does not know and can upload that copy. A website or phone
-that is behind a newer file refuses it, so the reverse order is safe.
+When a release raises `CURRENT_SCHEMA_VERSION`, first install the new phone build on **every**
+phone that uses the same Drive file. Do not make changes on an updated phone until all of them are
+updated. Publish the website after that.
+
+The reason: a phone build from before schema 4 does not check the version of the Drive file. It
+silently drops the columns it does not know and can upload that copy, even when an updated phone
+wrote them. Builds from schema 4 onward refuse a file that is newer than they are.
 
 Nothing is published when you push to `main`. To publish: GitHub, then Actions, then "Deploy web",
 then "Run workflow" (branch `main`). The workflow (`.github/workflows/deploy-web.yml`) typechecks,

@@ -25,8 +25,10 @@ export interface MoneyLentSummary {
 export interface CountingVisibilityInput {
   direction: string;
   canManageMoneyLent?: boolean;
-  /** Card credits are labelled elsewhere, so only the loan control applies to them. */
-  loanOnly?: boolean;
+  /** A labelled card credit: its label already says "refund", so the offset chip is named apart. */
+  cardCredit?: boolean;
+  /** A card credit on a loan counts however the loan says, so there is no offset to choose. */
+  onLoan?: boolean;
 }
 
 /**
@@ -36,10 +38,11 @@ export interface CountingVisibilityInput {
 export function visibleCountingActions({
   direction,
   canManageMoneyLent = true,
-  loanOnly = false,
+  cardCredit = false,
+  onLoan = false,
 }: CountingVisibilityInput): CountingActionId[] {
-  const actions: CountingActionId[] = loanOnly ? [] : ['self'];
-  if (!loanOnly && direction === 'in') actions.push('refund');
+  const actions: CountingActionId[] = ['self'];
+  if (direction === 'in' && !(cardCredit && onLoan)) actions.push('refund');
   if (canManageMoneyLent) actions.push('moneyLent');
   return actions;
 }
@@ -51,7 +54,7 @@ export interface TransactionCountingActionsProps {
   onSetSelfTransfer: (isSelf: boolean) => void;
   onSetRefund: (isRefund: boolean) => void;
   onManageMoneyLent?: () => void;
-  loanOnly?: boolean;
+  cardCredit?: boolean;
   /** View only: the chips can't change how the row is counted (linked status rows still open). */
   disabled?: boolean;
 }
@@ -70,6 +73,8 @@ const ACTION_META: Record<CountingActionId, { label: string; icon: SymbolName }>
     icon: { ios: 'person.2', android: 'group', web: 'group' },
   },
 };
+
+const CARD_CREDIT_OFFSET_LABEL = 'Reduces spending';
 
 const CHIP_HEIGHT = 30;
 const CHIP_HIT_SLOP = {
@@ -124,11 +129,16 @@ export function TransactionCountingActions({
   onSetSelfTransfer,
   onSetRefund,
   onManageMoneyLent,
-  loanOnly = false,
+  cardCredit = false,
   disabled = false,
 }: TransactionCountingActionsProps) {
   const isSelf = direction === 'self';
-  const visible = visibleCountingActions({ direction, canManageMoneyLent: onManageMoneyLent != null, loanOnly });
+  const visible = visibleCountingActions({
+    direction,
+    canManageMoneyLent: onManageMoneyLent != null,
+    cardCredit,
+    onLoan: moneyLent != null,
+  });
   const fullyExcludedByLoan = moneyLent != null && moneyLent.excluded && (moneyLent.countablePaise ?? 0) === 0;
 
   const isSelected = (id: CountingActionId) =>
@@ -150,7 +160,7 @@ export function TransactionCountingActions({
         {visible.map((id) => (
           <CountingChip
             key={id}
-            label={ACTION_META[id].label}
+            label={cardCredit && id === 'refund' ? CARD_CREDIT_OFFSET_LABEL : ACTION_META[id].label}
             icon={ACTION_META[id].icon}
             selected={isSelected(id)}
             disabled={disabled}
@@ -159,7 +169,9 @@ export function TransactionCountingActions({
               id === 'self'
                 ? 'Marks or restores this transaction as a transfer between your own accounts'
                 : id === 'refund'
-                  ? 'Marks or restores this incoming transaction as a refund'
+                  ? cardCredit
+                    ? 'Turns off or restores the way this credit reduces spending'
+                    : 'Marks or restores this incoming transaction as a refund'
                   : 'Opens the Money Lent manager'
             }
           />
@@ -175,7 +187,7 @@ export function TransactionCountingActions({
         />
       ) : null}
 
-      {!loanOnly && !isSelf && direction === 'in' && isRefund && !fullyExcludedByLoan ? (
+      {!cardCredit && !isSelf && direction === 'in' && isRefund && !fullyExcludedByLoan ? (
         <FeedbackBanner
           wrap
           tone="success"

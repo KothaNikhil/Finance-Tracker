@@ -175,7 +175,7 @@ export function TransactionDetail({
   const cardKind = cardActivityLabel(txn);
   const creditLabel = cardCreditLabel(txn);
   const fixedCardTransfer = direction === 'self' && (
-    txn.source === 'cc' || txn.transferRole === 'cc_payment_received' ||
+    txn.transferRole === 'cc_payment_received' ||
     txn.transferRole === 'cc_payment' || txn.linkedImportId != null
   );
   const destination = cardPaymentDestinationLabel(txn.cardPaymentDestination, cards);
@@ -400,21 +400,6 @@ export function TransactionDetail({
                 </Section>
               ) : null}
 
-              {creditLabel && canManageMoneyLent ? (
-                <Section title="Money Lent">
-                  <TransactionCountingActions
-                    loanOnly
-                    direction={direction}
-                    isRefund={txn.isRefund}
-                    moneyLent={moneyLent}
-                    onSetSelfTransfer={onSetSelfTransfer}
-                    onSetRefund={onSetRefund}
-                    onManageMoneyLent={onManageMoneyLent}
-                    disabled={viewOnly || savingCard}
-                  />
-                </Section>
-              ) : null}
-
               {destination && txn.accountName ? (
                 <DetailList fields={[{ label: 'From', value: txn.accountName, span: 'full' }]} />
               ) : null}
@@ -527,7 +512,6 @@ export function TransactionDetail({
                 </View>
               </Section>
 
-              {!creditLabel ? (
                 <Section title="How it’s counted">
                   {fixedCardTransfer ? (
                     <FeedbackBanner
@@ -544,10 +528,10 @@ export function TransactionDetail({
                       onSetRefund={onSetRefund}
                       onManageMoneyLent={canManageMoneyLent ? onManageMoneyLent : undefined}
                       disabled={viewOnly || savingCard}
+                      cardCredit={creditLabel != null}
                     />
                   )}
                 </Section>
-              ) : null}
 
               {noteEditorOpen || noteRows.length > 0 ? (
                 <Section title="Notes">

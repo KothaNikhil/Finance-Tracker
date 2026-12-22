@@ -165,7 +165,9 @@ describe('TransactionDetail card activity', () => {
     const screen = await render(<TransactionDetail {...baseProps} txn={credit} {...actions} />);
     expect(screen.getByRole('tab', { name: 'Received', selected: true })).toBeTruthy();
     expect(screen.getByText('REWARD ADJUSTMENT')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Refund$|Self-transfer/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Refund' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reduces spending', selected: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Self-transfer', selected: false })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Money Lent', selected: false })).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Refund' }));
@@ -178,6 +180,31 @@ describe('TransactionDetail card activity', () => {
     expect(actions.onSetCardCreditLabel).toHaveBeenCalledWith('Cashback');
     expect(actions.onSetRefund).not.toHaveBeenCalled();
     expect(actions.onManageMoneyLent).not.toHaveBeenCalled();
+  });
+
+  it('lets a card credit be counted differently, as before labels existed', async () => {
+    const actions = handlers();
+    const screen = await render(<TransactionDetail {...baseProps} txn={credit} {...actions} />);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Reduces spending' }));
+    expect(actions.onSetRefund).toHaveBeenCalledWith(false);
+    await fireEvent.press(screen.getByRole('button', { name: 'Self-transfer' }));
+    expect(actions.onSetSelfTransfer).toHaveBeenCalledWith(true);
+  });
+
+  it.each(['card purchase', 'card credit'])('can undo a %s marked as a self-transfer by hand', async (kind) => {
+    const actions = handlers();
+    const originalDirection = kind === 'card purchase' ? 'out' : 'in';
+    const screen = await render(
+      <TransactionDetail
+        {...baseProps}
+        txn={txn({ source: 'cc', direction: 'self', originalDirection })}
+        {...actions}
+      />,
+    );
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Self-transfer', selected: true }));
+    expect(actions.onSetSelfTransfer).toHaveBeenCalledWith(false);
   });
 
   it('keeps loan details and controls on a card credit that is part of a loan', async () => {
@@ -201,6 +228,7 @@ describe('TransactionDetail card activity', () => {
     expect(screen.getByText(/This credit is part of a loan/)).toBeTruthy();
     expect(screen.queryByText(/lower net spending/)).toBeNull();
     expect(screen.queryByText('Offsets spending')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reduces spending' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Money Lent', selected: true })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: `Manage Money Lent: ${linked.label}` }));
     await fireEvent.press(screen.getByRole('tab', { name: 'Details' }));

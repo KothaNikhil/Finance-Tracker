@@ -211,6 +211,35 @@ test('a loan-linked card credit keeps its loan controls beside the label', async
   await expect(received).toContainText('₹500.00');
 });
 
+test('card purchases and credits can still be counted differently and put back', async ({ page }) => {
+  await mockDrive(page, await createCardActivityDatabase());
+  await page.goto('/transactions');
+  const panel = page.locator('.w-panel.is-open');
+  const received = page.locator('.sumstrip .stat-col').filter({ hasText: 'Received' });
+  const chip = (name: string) => panel.getByRole('button', { name, exact: true });
+  await selectAccount(page, 'Account', SAMPLE_CARD);
+  await transaction(page, 'Card reward').click();
+
+  await chip('Reduces spending').click();
+  await expect(received).toContainText('₹0.00');
+  await expect(chip('Refund')).toHaveAttribute('aria-pressed', 'false');
+  await chip('Refund').click();
+  await expect(received).toContainText('₹500.00');
+  await expect(chip('Reduces spending')).toHaveAttribute('aria-pressed', 'true');
+
+  await chip('Self-transfer').click();
+  await expect(received).toContainText('₹0.00');
+  await chip('Self-transfer').click();
+  await expect(received).toContainText('₹500.00');
+  await page.keyboard.press('Escape');
+
+  await transaction(page, 'November purchase').click();
+  await chip('Self-transfer').click();
+  await expect(chip('Self-transfer')).toHaveAttribute('aria-pressed', 'true');
+  await chip('Self-transfer').click();
+  await expect(chip('Self-transfer')).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('the card view export matches the card view totals', async ({ page }) => {
   await mockDrive(page, await createCardActivityDatabase());
   await page.goto('/transactions');

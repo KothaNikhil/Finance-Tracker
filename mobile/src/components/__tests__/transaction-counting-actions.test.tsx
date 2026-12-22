@@ -99,16 +99,17 @@ describe('transaction counting controls', () => {
     expect(outgoing.queryByRole('button', { name: 'Card bill' })).toBeNull();
   });
 
-  it('offers only the loan control for a card credit', async () => {
-    expect(visibleCountingActions({ direction: 'in', loanOnly: true })).toEqual(['moneyLent']);
-    expect(visibleCountingActions({ direction: 'in', loanOnly: true, canManageMoneyLent: false })).toEqual([]);
+  it('names the offset control apart from the refund label on a card credit', async () => {
+    expect(visibleCountingActions({ direction: 'in', cardCredit: true })).toEqual(['self', 'refund', 'moneyLent']);
+    expect(visibleCountingActions({ direction: 'in', cardCredit: true, onLoan: true })).toEqual(['self', 'moneyLent']);
+    expect(visibleCountingActions({ direction: 'in', onLoan: true })).toEqual(['self', 'refund', 'moneyLent']);
 
     const screen = await render(
-      <TransactionCountingActions direction="in" isRefund loanOnly moneyLent={null} {...callbacks()} />,
+      <TransactionCountingActions direction="in" isRefund cardCredit moneyLent={null} {...callbacks()} />,
     );
 
-    expect(screen.getByRole('button', { name: 'Money Lent' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Refund|Self-transfer/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reduces spending', selected: true })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Refund' })).toBeNull();
     expect(screen.queryByText('Offsets spending')).toBeNull();
   });
 

@@ -69,7 +69,9 @@ npm workspaces: `packages/*`, `mobile`, `web`.
   description and matches only while one card has that number. Match with `destinationKeys`.
 - Card credit labels do not change `isRefund`, which still controls the spending offset. Keep
   legacy links read-only and preserve the original counting flags on old rows. A card credit keeps
-  its Money lent control, and the loan decides how much of it counts.
+  its counting chips (self-transfer, offset, Money lent); a loan decides how much of it counts.
+- A card payment choice made on the import preview also applies to a row that became a duplicate
+  before Save: pass the duplicates through the same override before reconciling them.
 - A card view export (`cardView`) has Spent, Received (card credits) and Net spent, like Activity.
 
 **View only (edit lock)**
