@@ -30,7 +30,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Opacity, Radius, Spacing, TouchTarget } from '@/constants/theme';
 import { TextRole } from '@/constants/typography';
 import { isEmptyFilter, MONTH_LABELS, type MonthKey, type TxnFilter } from '@/core/analytics';
-import { cardPaymentDestinationLabel, type cardActivityOptions } from '@/core/analytics/card-activity';
+import { cardPaymentDestinationLabel, cardScope, type cardActivityOptions } from '@/core/analytics/card-activity';
 import { formatINR, type Direction } from '@/core/domain/money';
 import { useTheme } from '@/hooks/use-theme';
 import { useTransactionCount } from '@/hooks/use-transactions';
@@ -500,11 +500,7 @@ export function ReportsFilters({
                     const card = cards.find((option) => option.key === key);
                     set(card ? {
                       account: undefined,
-                      card: {
-                        key: card.key,
-                        statementAccounts: card.statementAccounts,
-                        includePayments: draft.card?.includePayments ?? true,
-                      },
+                      card: cardScope(card, draft.card?.includePayments ?? true),
                     } : { card: undefined });
                     setOpen(null);
                   }}

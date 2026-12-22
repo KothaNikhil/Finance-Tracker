@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Alert } from 'react-native';
 
 import type { TxnFilter } from '@/core/analytics';
-import { cardActivityOptions } from '@/core/analytics/card-activity';
+import { cardActivityOptions, cardScope } from '@/core/analytics/card-activity';
 
 import ActivityScreen from '../reports';
 
@@ -67,7 +67,7 @@ it('uses the same card mode for the list, gross totals, count, and Excel export'
     await fireEvent.press(screen.getByRole('button', { name: 'Axis Credit Card •1234' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Apply filters' }));
 
-    const card = { key: 'axis:1234', statementAccounts: ['Axis Credit Card •1234'], includePayments: true };
+    const card = cardScope(mockCards[0], true);
     expect(mockListFilter).toHaveBeenLastCalledWith({ card });
     expect(mockTotalsFilter).toHaveBeenLastCalledWith({ card });
     expect(screen.getByText('₹2,000.00')).toBeTruthy();

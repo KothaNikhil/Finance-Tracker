@@ -10,6 +10,7 @@ import { Spacing } from '@/constants/theme';
 import {
   CARD_CREDIT_LABELS,
   cardPaymentDestinationLabel,
+  findCardOption,
   type cardActivityOptions,
   type CardCreditLabel,
 } from '@/core/analytics/card-activity';
@@ -84,8 +85,9 @@ export function CardPaymentDestinationEditor({
   const [expanded, setExpanded] = useState(false);
   const currentLabel = cardPaymentDestinationLabel(destination, cards) ?? UNKNOWN_CARD;
   if (viewOnly) return <ThemedText type="small">{currentLabel}</ThemedText>;
+  const selectedKey = findCardOption(destination, cards)?.key ?? destination;
   const select = (key: string | null) => {
-    if (key !== destination) onChange(key);
+    if (key !== selectedKey) onChange(key);
     setExpanded(false);
   };
   return (
@@ -110,7 +112,7 @@ export function CardPaymentDestinationEditor({
             <Chip
               key={card.key}
               label={card.label}
-              selected={card.key === destination}
+              selected={card.key === selectedKey}
               onPress={() => select(card.key)}
             />
           ))}

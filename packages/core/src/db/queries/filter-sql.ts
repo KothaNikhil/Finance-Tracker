@@ -30,7 +30,7 @@ function cardCondition(card: CardActivityScope): SQL | undefined {
       and ${inArray(legacyCard.accountName, card.statementAccounts)}
   )`;
   return or(statementRows, and(ne(t.source, 'cc'), or(
-    and(eq(t.direction, 'self'), eq(t.cardPaymentDestination, card.key)),
+    and(eq(t.direction, 'self'), inArray(t.cardPaymentDestination, card.destinationKeys)),
     legacyMatch,
   )));
 }

@@ -47,42 +47,74 @@ export function canSetCardPaymentDestination(row: CardActivityRow): boolean {
 export interface CardActivityScope {
   key: string;
   statementAccounts: string[];
+  /** Stored payment destinations that mean this card. */
+  destinationKeys: string[];
   includePayments: boolean;
 }
 
-type CardActivityOption = Omit<CardActivityScope, 'includePayments'> & { label: string };
+export type CardActivityOption = Omit<CardActivityScope, 'includePayments'> & { label: string };
 
 // Axis is the only supported credit-card statement issuer today. Keep its identity independent of
 // the statement batch and the card product's display name.
 const AXIS_CARD_KEY = /^axis:(\d{4})$/;
 const AXIS_ACCOUNT = /^axis\b.*[•*x]\s*(\d{4})$/i;
+// The name the importer falls back to when it can't read the card product from a statement.
+const UNNAMED_AXIS_ACCOUNT = /^axis credit card\s*[•*x]+\s*\d{4}$/i;
 const ACCOUNT_PREFIX = 'account:';
 
 export function axisCardKey(last4: string): string {
   return `axis:${last4}`;
 }
 
-function cardAccountKey(accountName: string): string {
-  const last4 = AXIS_ACCOUNT.exec(accountName)?.[1];
-  return last4 ? axisCardKey(last4) : `${ACCOUNT_PREFIX}${accountName}`;
+/**
+ * One option per card. A chosen card is stored by its statement account name, which stays valid when
+ * another card with the same last four appears. A number read from a bank description only matches
+ * while exactly one card has it.
+ */
+export function cardActivityOptions(accountNames: readonly (string | null)[]): CardActivityOption[] {
+  const byNumber = new Map<string, string[]>();
+  const cards: { accounts: string[]; numberKey: string | null }[] = [];
+  for (const account of new Set(accountNames)) {
+    if (!account) continue;
+    const last4 = AXIS_ACCOUNT.exec(account)?.[1];
+    if (!last4) cards.push({ accounts: [account], numberKey: null });
+    else byNumber.set(axisCardKey(last4), [...(byNumber.get(axisCardKey(last4)) ?? []), account]);
+  }
+  for (const [numberKey, accounts] of byNumber) {
+    const named = accounts.filter((account) => !UNNAMED_AXIS_ACCOUNT.test(account));
+    if (named.length <= 1) {
+      // An unnamed statement is the same card as the only named one with its number.
+      const unnamed = accounts.filter((account) => UNNAMED_AXIS_ACCOUNT.test(account));
+      cards.push({ accounts: [...named, ...unnamed.sort()], numberKey });
+    } else {
+      cards.push(...accounts.map((account) => ({ accounts: [account], numberKey: null })));
+    }
+  }
+  return cards.map(({ accounts, numberKey }) => ({
+    key: `${ACCOUNT_PREFIX}${accounts[0]}`,
+    label: accounts[0],
+    statementAccounts: accounts,
+    destinationKeys: [
+      ...accounts.map((account) => `${ACCOUNT_PREFIX}${account}`),
+      ...(numberKey ? [numberKey] : []),
+    ],
+  })).sort((a, b) => a.label.localeCompare(b.label));
 }
 
-export function cardActivityOptions(accountNames: readonly (string | null)[]): CardActivityOption[] {
-  const accounts = [...new Set(accountNames)].filter((account): account is string => !!account);
-  const keyCounts = new Map<string, number>();
-  for (const account of accounts) {
-    const key = cardAccountKey(account);
-    keyCounts.set(key, (keyCounts.get(key) ?? 0) + 1);
-  }
-  // Two known cards can share a last four. Don't assign a text-only payment to either one.
-  return accounts.map((account) => {
-    const key = cardAccountKey(account);
-    return {
-      key: keyCounts.get(key) === 1 ? key : `${ACCOUNT_PREFIX}${account}`,
-      label: account,
-      statementAccounts: [account],
-    };
-  }).sort((a, b) => a.label.localeCompare(b.label));
+export function findCardOption(
+  destination: string | null | undefined,
+  options: readonly CardActivityOption[],
+): CardActivityOption | null {
+  return (destination && options.find((option) => option.destinationKeys.includes(destination))) || null;
+}
+
+export function cardScope(card: CardActivityOption, includePayments: boolean): CardActivityScope {
+  return {
+    key: card.key,
+    statementAccounts: card.statementAccounts,
+    destinationKeys: card.destinationKeys,
+    includePayments,
+  };
 }
 
 export function cardPaymentDestinationLabel(
@@ -90,7 +122,7 @@ export function cardPaymentDestinationLabel(
   options: readonly CardActivityOption[] = [],
 ): string | null {
   if (!key) return null;
-  const known = options.find((option) => option.key === key);
+  const known = findCardOption(key, options);
   if (known) return known.label;
   const last4 = AXIS_CARD_KEY.exec(key)?.[1];
   return last4 ? `Axis Credit Card ••${last4}` : key.startsWith(ACCOUNT_PREFIX) ? key.slice(ACCOUNT_PREFIX.length) : null;
@@ -100,7 +132,8 @@ export function cardPaymentDestinationLabel(
 export function matchesCardActivity(row: CardActivityRow, card: CardActivityScope, legacyAccountName = ''): boolean {
   if (row.source === 'cc') return row.accountName != null && card.statementAccounts.includes(row.accountName);
   return card.includePayments && (
-    (row.direction === 'self' && row.cardPaymentDestination === card.key) ||
+    (row.direction === 'self' && row.cardPaymentDestination != null &&
+      card.destinationKeys.includes(row.cardPaymentDestination)) ||
     (row.linkedImportId != null && card.statementAccounts.includes(legacyAccountName))
   );
 }

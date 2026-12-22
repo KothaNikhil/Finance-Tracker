@@ -42,7 +42,7 @@ import {
   type MonthKey,
   type TxnFilter,
 } from '@/core/analytics';
-import { cardPaymentDestinationLabel } from '@/core/analytics/card-activity';
+import { cardPaymentDestinationLabel, cardScope as scopeForCard } from '@/core/analytics/card-activity';
 import type { TransactionRow } from '@/core/db/schema';
 import { formatINR } from '@/core/domain/money';
 import { useBusyAction } from '@/hooks/use-busy-action';
@@ -163,7 +163,7 @@ export default function ActivityScreen() {
 
   const selectedFilter = filter ?? defaultFilter;
   const savedCardScope = selectedFilter.card;
-  // A second card with the same last four can change a card's key. Keep the chosen statement account.
+  // A later import can rename or merge a card. Keep the chosen statement account.
   const selectedCard = savedCardScope && (
     cards.find((card) => card.key === savedCardScope.key) ??
     cards.find((card) => card.statementAccounts.some((account) => savedCardScope.statementAccounts.includes(account)))
@@ -171,11 +171,7 @@ export default function ActivityScreen() {
   const baseFilter = savedCardScope && selectedCard
     ? {
         ...selectedFilter,
-        card: {
-          key: selectedCard.key,
-          statementAccounts: selectedCard.statementAccounts,
-          includePayments: savedCardScope.includePayments,
-        },
+        card: scopeForCard(selectedCard, savedCardScope.includePayments),
       }
     : selectedFilter;
   // Identity churn is harmless: the list/summary/breakdown hooks key on JSON.stringify(filter).

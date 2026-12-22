@@ -48,6 +48,8 @@ import {
   cardActivityOptions,
   cardCreditLabel,
   cardPaymentDestinationLabel,
+  cardScope as scopeForCard,
+  findCardOption,
   matchesCardActivity,
   type CardActivityScope,
   type CardCreditLabel,
@@ -342,7 +344,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   const cardOption = cardOptions.find((card) => card.key === cardKey);
   const includePayments = params.get('cardView') !== 'statement';
   const cardScope = useMemo<CardActivityScope | null>(() => cardOption
-    ? { key: cardOption.key, statementAccounts: cardOption.statementAccounts, includePayments }
+    ? scopeForCard(cardOption, includePayments)
     : null, [cardOption, includePayments]);
   const personFilter = params.get('person') ?? '';
   const directionParam = params.get('direction');
@@ -1302,10 +1304,10 @@ function TransactionDetail({
               {isCardTransfer && txn.source !== 'cc' && <div className="dl__row"><span className="dl__k">To</span><span className="dl__v">{to ?? 'Unknown card'}</span></div>}
               <div className="dl__row"><span className="dl__k">Statement description</span><span className="dl__v">{txn.rawDetails || '—'}</span></div>
             </div>}
-            {canEditDestination && (cardOptions.length > 0 || txn.cardPaymentDestination != null) && <SelectBox label="Destination card" value={txn.cardPaymentDestination ?? ''} display={to ?? 'Choose a destination card…'} disabled={readOnly}
+            {canEditDestination && (cardOptions.length > 0 || txn.cardPaymentDestination != null) && <SelectBox label="Destination card" value={findCardOption(txn.cardPaymentDestination, cardOptions)?.key ?? txn.cardPaymentDestination ?? ''} display={to ?? 'Choose a destination card…'} disabled={readOnly}
               onChange={(value) => run(() => setCardPaymentDestination(txn.id, value || null))}>
               <option value="">Unknown card</option>
-              {txn.cardPaymentDestination && !cardOptions.some((card) => card.key === txn.cardPaymentDestination) && <option value={txn.cardPaymentDestination}>{to}</option>}
+              {txn.cardPaymentDestination && !findCardOption(txn.cardPaymentDestination, cardOptions) && <option value={txn.cardPaymentDestination}>{to}</option>}
               {cardOptions.map((card) => <option key={card.key} value={card.key}>{card.label}</option>)}
             </SelectBox>}
             {lent && (
