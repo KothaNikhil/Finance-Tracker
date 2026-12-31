@@ -4,8 +4,9 @@
  * user's edits. Keeps SQL/Drizzle details in one place so screens stay simple.
  */
 
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, notExists, or, sql } from 'drizzle-orm';
 
+import type { AiAnswer, AiCandidate } from '../ai';
 import {
   CARD_CREDIT_LABELS,
   canSetCardPaymentDestination,
@@ -378,10 +379,10 @@ export function saveImportBatch(files: ImportFileBatch[], options: ImportBatchOp
   return runBulkWrite(() => saveImportBatchInSteps(files, options));
 }
 
-/** The database was replaced (e.g. reloaded from Drive) while an import was between steps. */
+/** The database was replaced (e.g. reloaded from Drive) while a write was between steps. */
 export class DatabaseReplacedError extends Error {
-  constructor() {
-    super('Your data was reloaded during the import, so the import was not saved. Add the files again.');
+  constructor(message = 'Your data was reloaded during the import, so the import was not saved. Add the files again.') {
+    super(message);
     this.name = 'DatabaseReplacedError';
   }
 }
@@ -1299,6 +1300,78 @@ export function acceptAllReviews(): number {
   getDb().update(transactions).set({ needsReview: false, ...USER_DECIDED }).where(eq(transactions.needsReview, true)).run();
   touchDataUpdatedAt();
   return pending?.n ?? 0;
+}
+
+/**
+ * Rows the rules left without a category, for AI suggestions: money out that waits for review, and
+ * every such money-in row (imports do not flag those). Transfers and loan entries are never offered.
+ */
+export function getAiCandidates(): AiCandidate[] {
+  return getDb()
+    .select({
+      id: transactions.id,
+      direction: transactions.direction,
+      kind: transactions.kind,
+      source: transactions.source,
+      counterpartyName: transactions.counterpartyName,
+      rawDetails: transactions.rawDetails,
+      remarks: transactions.remarks,
+      note: transactions.note,
+    })
+    .from(transactions)
+    .where(and(
+      isNull(transactions.categoryId),
+      isNull(transactions.loanId),
+      isNull(transactions.transferRole),
+      or(
+        eq(transactions.direction, 'in'),
+        and(eq(transactions.direction, 'out'), eq(transactions.needsReview, true)),
+      ),
+      notExists(getDb().select({ id: loanAllocations.id }).from(loanAllocations).where(eq(loanAllocations.txnId, transactions.id))),
+    ))
+    .orderBy(desc(transactions.isoDate), desc(transactions.id))
+    .all() as AiCandidate[];
+}
+
+/** The parts of a row the AI's answer was based on. */
+const aiCandidateKey = (row: AiCandidate) =>
+  JSON.stringify([row.direction, row.kind, row.counterpartyName, row.rawDetails, row.remarks, row.note]);
+
+/**
+ * Save one batch of AI suggestions as guesses to review, in one short transaction. Nothing is
+ * learned until the user accepts a guess. A row that was sorted, linked to a loan, edited or deleted
+ * since it was sent keeps what it has now. `openedDb` is `getDb()` from before the run: if the data
+ * was reloaded since, ids may mean other rows, so nothing is saved. Returns how many rows changed.
+ */
+export function saveAiSuggestions(openedDb: FinanceDatabase, answers: readonly AiAnswer[]): number {
+  const db = getDb();
+  if (db !== openedDb) throw new DatabaseReplacedError('Your data was reloaded, so the suggestions stopped. Start again to continue.');
+  assertWritable();
+
+  const index = getCategoryIndex();
+  const current = new Map(getAiCandidates().map((row) => [row.id, aiCandidateKey(row)]));
+  const saved = db.transaction((tx) => {
+    let count = 0;
+    for (const { question, categoryId, subcategoryId } of answers) {
+      const category = index.byId.get(categoryId);
+      if (!category) continue; // deleted since the run started
+      const ids = question.rows.filter((row) => current.get(row.id) === aiCandidateKey(row)).map((row) => row.id);
+      if (ids.length === 0) continue;
+      tx.update(transactions)
+        .set({
+          categoryId,
+          subcategoryId: category.subcategories.some((sub) => sub.id === subcategoryId) ? subcategoryId : null,
+          autoCategorized: true,
+          needsReview: true,
+        })
+        .where(inArray(transactions.id, ids))
+        .run();
+      count += ids.length;
+    }
+    return count;
+  });
+  if (saved > 0) touchDataUpdatedAt();
+  return saved;
 }
 
 /**
