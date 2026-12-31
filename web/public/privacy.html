@@ -19,7 +19,7 @@
   <body>
     <main>
       <h1>Privacy policy</h1>
-      <p class="muted">Finance Tracker. Last updated 21 December 2026.</p>
+      <p class="muted">Finance Tracker. Last updated 31 December 2026.</p>
 
       <p>Finance Tracker is a personal money tracker. This page explains what the website does with your information. <a href="/">Back to the app</a>.</p>
 
@@ -34,6 +34,7 @@
         <li>Your transactions are stored in your own Google Drive, in files the app creates: your data file, backup copies of it, and a small file that records which device is editing.</li>
         <li>When you use the website, your data is loaded into the browser tab's memory. It is cleared when you sign out or close the tab. The website does not save your transactions in the browser.</li>
         <li>Your sign-in session is kept in your browser, so you do not have to sign in on every visit. Signing out removes it.</li>
+        <li>If you add a key for AI suggestions, the key is kept in your browser only. It is never saved in Google Drive or in backups. You can delete each key in Settings, and signing out deletes them all.</li>
         <li>We do not run our own server and we do not receive a copy of your transactions.</li>
       </ul>
 
@@ -42,12 +43,24 @@
         <li><strong>Supabase</strong> handles Google sign-in. It keeps your email, name, Google account ID and sign-in times.</li>
         <li><strong>Cloudflare</strong> delivers the website files. Like most hosts, it may keep standard technical logs, such as your IP address.</li>
         <li><strong>Google Fonts</strong>: your browser loads fonts and icons from Google.</li>
+        <li><strong>Groq</strong> or <strong>Google Gemini</strong>, only if you use AI suggestions. See below.</li>
+      </ul>
+
+      <h2>AI category suggestions (optional)</h2>
+      <p>This feature is off until you add your own key and press "Suggest categories". You choose the provider, Groq or Gemini. The app never switches provider by itself. Your browser sends the text directly to the provider you chose.</p>
+      <ul>
+        <li><strong>What is sent:</strong> for transactions without a category, the note, the shop name or bank description, and whether it is money in or money out. Your list of category and sub-category names is sent too.</li>
+        <li><strong>What is removed first:</strong> UPI IDs, email addresses, phone numbers, and any number with four or more digits, such as account, card and reference numbers.</li>
+        <li><strong>What is never sent:</strong> amounts, dates, account names, and your name or email from your Google account.</li>
+        <li><strong>Names of people:</strong> when the statement shows that the other side is a person, their name is not sent. Some bank statements do not show this, and a name typed inside a note cannot always be found. You see the exact text before it is sent, and you can leave out any line.</li>
+        <li><strong>Groq:</strong> by default, Groq does not keep what you send. It may log it for up to 30 days to fix faults or stop abuse. To prevent this, turn on Zero Data Retention in <a href="https://console.groq.com/settings/data-controls">Groq's Data Controls settings</a>.</li>
+        <li><strong>Gemini (free plan):</strong> Google may use this data to improve its products, and people at Google may read it. Don't use this for private data. The app asks you to confirm that you understand before the first use.</li>
       </ul>
 
       <h2>What we do not do</h2>
       <ul>
         <li>No advertising and no analytics or tracking tools.</li>
-        <li>We do not sell your data or share it with anyone, apart from the services listed above that make the app work.</li>
+        <li>We do not sell your data or share it with anyone, apart from the services listed above that make the app work, and the AI provider you choose if you use AI suggestions.</li>
       </ul>
 
       <h2>Google user data</h2>

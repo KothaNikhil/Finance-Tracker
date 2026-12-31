@@ -51,6 +51,8 @@ The e2e tests never reach Google Drive or Supabase. `e2e/fixtures.ts` provides:
 - `mockDrive(page, bytes, { lockHeldByPhone })`: a fake Drive that keeps the live file, snapshots and
   the `finance-session.json` edit lock in memory. It returns what it saw (`liveUploads`,
   `snapshotNames`, `lock()`) and can simulate another device saving (`saveFromAnotherDevice()`).
+- `mockAi(page, { dailyLimitAfter })`: a fake Groq and Gemini. It returns every request it saw. Use it with
+  `createUnsortedDatabase(extra)`, which holds rows the rules cannot sort.
 - `createSampleDatabase()` / `createDatabaseWithTransactions(n)` to build the starting file, and
   `queryScalar(bytes, sql)` to check an uploaded file.
 
