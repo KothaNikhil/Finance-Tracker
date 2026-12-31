@@ -274,7 +274,7 @@ describe('grouped import batches', () => {
   });
 
   it('prevents changing the person on a split loan transaction', async () => {
-    const personId = db.select({ id: people.id }).from(people).limit(1).get()!.id;
+    const personId = db.insert(people).values({ name: 'Asha' }).returning({ id: people.id }).all()[0].id;
     await saveImportBatch([{ sourceLabel: 'bank.xlsx', txns: [transaction('loan-split')] }]);
     const txnId = db.select({ id: transactions.id }).from(transactions).get()!.id;
     const loanId = db.insert(loans).values({

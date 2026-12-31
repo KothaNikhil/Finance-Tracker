@@ -32,9 +32,7 @@ export const SEED_CATEGORIES: SeedCategory[] = [
   { name: 'Essentials', emoji: '📦', subcategories: ['Household', 'Photo print'] },
   { name: 'CashBack', emoji: '↩️', subcategories: ['Cashback', 'Refund', 'Reimbursement'] },
   { name: 'Income tax', emoji: '💰', subcategories: ['Remaining payment'] },
-  { name: 'Money sent', emoji: '💸', subcategories: [] },
-  { name: 'Self transfer', emoji: '🔁', subcategories: [] },
-  { name: 'Celebrations', emoji: '🥳', subcategories: ['Seemantham'] },
+  { name: 'Celebrations', emoji: '🥳', subcategories: [] },
   { name: 'Donation', emoji: '🤝', subcategories: ['TTD'] },
   { name: 'Charges', emoji: '🏷️', subcategories: ['SMS', 'Credit card late payment charges', 'Bank locker charges'] },
   { name: 'Gifts', emoji: '🎁', subcategories: [] },
@@ -55,5 +53,3 @@ export const SEED_PAYMENT_MODES: string[] = [
   'UPI',
   'Niyo SBM',
 ];
-
-export const SEED_PEOPLE: string[] = ['Nikhil', 'Prathyusha', 'Family', 'House', 'Others'];

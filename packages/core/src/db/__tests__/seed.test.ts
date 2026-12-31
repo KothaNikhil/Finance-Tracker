@@ -1,4 +1,4 @@
-import { SEED_CATEGORIES, SEED_PAYMENT_MODES, SEED_PEOPLE } from '../seed';
+import { SEED_CATEGORIES, SEED_PAYMENT_MODES } from '../seed';
 
 // The app treats names that differ only in case as the same (see addCategory).
 const uniqueNames = (names: string[]) => new Set(names.map((name) => name.trim().toLowerCase()));
@@ -24,10 +24,8 @@ describe('seed data', () => {
     }
   });
 
-  it('has unique, non-empty payment modes and people', () => {
+  it('has unique, non-empty payment modes', () => {
     expect(new Set(SEED_PAYMENT_MODES).size).toBe(SEED_PAYMENT_MODES.length);
-    expect(new Set(SEED_PEOPLE).size).toBe(SEED_PEOPLE.length);
     expect(SEED_PAYMENT_MODES.every((m) => m.trim() !== '')).toBe(true);
-    expect(SEED_PEOPLE.every((p) => p.trim() !== '')).toBe(true);
   });
 });

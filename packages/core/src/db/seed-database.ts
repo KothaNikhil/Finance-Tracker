@@ -1,6 +1,6 @@
-import { categories, paymentModes, people, subcategories } from './schema';
+import { categories, paymentModes, subcategories } from './schema';
 import type { FinanceDatabase } from './runtime';
-import { SEED_CATEGORIES, SEED_PAYMENT_MODES, SEED_PEOPLE } from './seed';
+import { SEED_CATEGORIES, SEED_PAYMENT_MODES } from './seed';
 
 export function seedDatabase(db: FinanceDatabase): void {
   const already = db.select({ id: categories.id }).from(categories).limit(1).all();
@@ -21,8 +21,5 @@ export function seedDatabase(db: FinanceDatabase): void {
 
   SEED_PAYMENT_MODES.forEach((name, index) => {
     db.insert(paymentModes).values({ name, sortOrder: index }).run();
-  });
-  SEED_PEOPLE.forEach((name, index) => {
-    db.insert(people).values({ name, sortOrder: index }).run();
   });
 }
