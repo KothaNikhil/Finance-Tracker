@@ -534,9 +534,9 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   };
   const emojiOf = (txn: TransactionRow) => (txn.categoryId == null ? null : categoryMap.get(txn.categoryId)?.emoji) || (txn.categoryId == null ? '❔' : '•');
   /** A row in review shows its guess, when there is one, so it can be checked without opening it. */
-  const reviewText = (txn: TransactionRow) => (txn.categoryId == null ? 'Needs a category' : `Check: ${categoryText(txn)}`);
+  const reviewText = (txn: TransactionRow) => (txn.categoryId == null ? 'Needs a category' : categoryText(txn));
   const catPill = (txn: TransactionRow) => txn.needsReview
-    ? <span className="cat-pill cat-pill--review"><span className="em">{emojiOf(txn)}</span><span>{reviewText(txn)}</span></span>
+    ? <span className="cat-pill cat-pill--review"><span className="em">{emojiOf(txn)}</span><span>{txn.categoryId != null && <span className="sr-only">Check: </span>}{reviewText(txn)}</span></span>
     : <span className="cat-pill"><span className="em">{emojiOf(txn)}</span><span>{categoryText(txn)}</span></span>;
   const isLoanLinked = (txn: TransactionRow) => txn.loanId != null || nonCardTransferRole(txn) != null || loanSlices.has(txn.id);
   const noteLine = (txn: TransactionRow) => {
@@ -705,7 +705,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
         {reviewOnly && !empty && filtered.length > 0 && (
           <div className="banner banner--review">
             <Icon name="flag" />
-            <div className="banner__copy t-small">{fmtCount(filtered.length)} transactions need a category. Pick one in the panel, or select several and use <b>Set category</b>.</div>
+            <div className="banner__copy t-small">{fmtCount(filtered.length)} transactions need a check. Open one to accept or change its category, or select several and use <b>Set category</b>.</div>
             <button type="button" className="banner__action" disabled={readOnly} aria-disabled={readOnly || undefined} title={readOnly ? VIEW_ONLY_HINT : undefined} onClick={() => run(() => { const count = acceptAllReviews(); setNotice(`Accepted ${fmtCount(count)} review suggestions.`); })}>Accept all</button>
           </div>
         )}
@@ -1274,7 +1274,7 @@ function TransactionDetail({
             <div className={`dp-cat${review ? ' dp-cat--review' : ''}`} ref={catRef}>
               <span className="dp-cat__em">{category?.emoji || (category ? '•' : '❔')}</span>
               <div className="grow col gap-0" style={{ minWidth: 0 }}>
-                <span className="t-label truncate">{!review ? catText : category ? `Check: ${catText}` : 'Needs a category'}</span>
+                <span className="t-label truncate">{review && !category ? 'Needs a category' : catText}</span>
                 <span className={`t-caption ${review ? 'c-review' : 'muted'}`}>{review
                   ? category ? 'This is a guess. Accept it, or pick another one.' : 'Couldn’t match this payee. Pick one and it will be remembered.'
                   : !category ? 'Not counted in any category yet' : txn.autoCategorized ? 'Auto-categorized from payee' : 'Set by you'}</span>
