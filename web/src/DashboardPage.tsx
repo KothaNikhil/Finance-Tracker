@@ -24,7 +24,7 @@ type TrendMode = 'spent' | 'net' | 'received';
 type CategoryKey = number | 'uncategorized';
 
 const TOP_CATEGORIES = 9;
-const SOURCE_LABELS: Record<string, string> = { paytm: 'UPI', cc: 'Statement', bank: 'Bank', manual: 'Manual' };
+const SOURCE_LABELS: Record<string, string> = { paytm: 'UPI', phonepe: 'UPI', cc: 'Statement', bank: 'Bank', manual: 'Manual' };
 
 const pad = (value: number) => String(value).padStart(2, '0');
 const keyOf = (categoryId: number | null): CategoryKey => categoryId ?? 'uncategorized';

@@ -28,7 +28,7 @@ A local-first Android and iPhone app (Expo / React Native) that replaces a yearl
 
 ## Features
 
-- **Statement import** — Paytm UPI (`.xlsx`), Axis Bank, Karur Vysya Bank, and SBI (`.xls` / `.xlsx`), plus password-protected Axis credit-card PDFs. Detection is automatic; overlapping files are de-duplicated before save.
+- **Statement import** — Paytm UPI (`.xlsx`), PhonePe UPI (`.csv`), Axis Bank, Karur Vysya Bank, and SBI (`.xls` / `.xlsx`), plus password-protected Axis credit-card PDFs. Detection is automatic; overlapping files are de-duplicated before save.
 - **Preview then save** — totals, duplicates, skipped rows, and suggested categories are shown first. Nothing is written until you confirm. The last import can be reverted as a batch.
 - **Auto-categorization** — merchant rules, Paytm tags, and learned edits pick a category and sub-category. Low-confidence rows are flagged **Needs review**.
 - **Honest totals** — self-transfers, including credit-card bill payments, are excluded from spending and income. Card purchases count as spending, and card credits reduce net spent.
@@ -42,12 +42,13 @@ A local-first Android and iPhone app (Expo / React Native) that replaces a yearl
 | Source | File types | Notes |
 | --- | --- | --- |
 | Paytm UPI | `.xlsx` | Passbook Payment History sheet |
+| PhonePe UPI | `.csv` | Shows only the last 4 digits of the account, not the bank name |
 | Axis Bank | `.xls` · `.xlsx` | |
 | Karur Vysya Bank | `.xlsx` | |
 | State Bank of India | `.xlsx` | |
 | Axis Credit Card | `.pdf` | Always encrypted — the app asks for the password |
 
-PhonePe, Google Pay, and other card issuers are not parsers yet; the import pipeline is built so a new adapter can be added without rewriting the rest of the app.
+Google Pay and other card issuers are not parsers yet; the import pipeline is built so a new adapter can be added without rewriting the rest of the app.
 
 ## Getting started
 

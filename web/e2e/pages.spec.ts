@@ -95,6 +95,30 @@ test('a large import saves in steps with a progress bar, then reaches Drive', as
   expect(await queryScalar(uploaded, IMPORTED_ROWS_SQL)).toBe(LARGE_IMPORT_ROWS);
 });
 
+test('a PhonePe CSV imports next to a Paytm file and skips the payment both contain', async ({ page }) => {
+  const drive = await mockDrive(page, await createSampleDatabase());
+  const csv = [
+    'Transaction Statement for 9000000000', 'Duration,"01 Dec, 2026 - 31 Dec, 2026"', '',
+    'Date,Time,Transaction Details,Transaction ID,UTR,Transaction Type,Credit/debit instrument,Amount',
+    // The same UTR as the first Paytm row.
+    '"Dec 01, 2026","10:00 am","Paid to Zomato","T2612010000000000000001","910000000000","DEBIT","Paid by XXXXXX1234","100"',
+    '"Dec 02, 2026","09:05 pm","Paid to Corner Store","T2612020000000000000002","910000009999","DEBIT","Paid by XXXXXX1234","250"',
+    '', 'This is an automatically generated statement.',
+  ].join('\n');
+  await page.goto('/import');
+  await expect(page.getByText('PhonePe UPI')).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles([
+    { name: 'paytm.xlsx', mimeType: XLSX_MIME, buffer: paytmStatement(1) },
+    { name: 'phonepe.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) },
+  ]);
+  await page.getByRole('button', { name: 'Save 2 transactions' }).click();
+  await expect(page.getByText('Saved 2 transactions')).toBeVisible({ timeout: SAVE_TIMEOUT_MS });
+
+  await expect.poll(() => drive.liveUploads.length, { timeout: SAVE_TIMEOUT_MS }).toBeGreaterThan(0);
+  const uploaded = drive.liveUploads[drive.liveUploads.length - 1];
+  expect(await queryScalar(uploaded, `${IMPORTED_ROWS_SQL} AND source = 'phonepe' AND iso_date = '2026-12-02' AND time = '21:05:00' AND paise = 25000 AND account_name = 'Account ••1234'`)).toBe(1);
+});
+
 test('autosave never uploads part of an import that is still saving', async ({ page }) => {
   test.setTimeout(SLOW_IMPORT_TIMEOUT_MS);
   // Without scheduler.yield the steps resume on timers, so the autosave timer can fire between them.

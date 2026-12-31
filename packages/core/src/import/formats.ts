@@ -14,6 +14,7 @@ import { axisAdapter } from './adapters/axis';
 import { axisCcAdapter } from './adapters/axis-cc';
 import { kvbAdapter } from './adapters/kvb';
 import { paytmAdapter } from './adapters/paytm';
+import { phonepeAdapter } from './adapters/phonepe';
 import { sbiAdapter } from './adapters/sbi';
 import type { SourceAdapter } from './types';
 
@@ -39,6 +40,7 @@ export interface ImportFormat {
  */
 export const IMPORT_FORMATS: readonly ImportFormat[] = [
   { id: 'paytm', adapter: paytmAdapter, name: 'Paytm UPI', icon: '💳', fileTypes: '.xlsx' },
+  { id: 'phonepe', adapter: phonepeAdapter, name: 'PhonePe UPI', icon: '💳', fileTypes: '.csv' },
   { id: 'axis', adapter: axisAdapter, name: 'Axis Bank', icon: '🏦', fileTypes: '.xls · .xlsx' },
   { id: 'kvb', adapter: kvbAdapter, name: 'Karur Vysya Bank', icon: '🏦', fileTypes: '.xlsx' },
   { id: 'sbi', adapter: sbiAdapter, name: 'State Bank of India', icon: '🏦', fileTypes: '.xlsx' },

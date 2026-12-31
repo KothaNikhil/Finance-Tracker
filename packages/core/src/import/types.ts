@@ -1,6 +1,6 @@
 /**
  * Contracts for the import pipeline. The pipeline is built to be **pluggable**: each money
- * source (Paytm now; PhonePe, GPay, bank, credit-card later) provides one `SourceAdapter`,
+ * source (Paytm, PhonePe, bank, credit card; GPay later) provides one `SourceAdapter`,
  * and the rest of the pipeline (dedupe, categorize, preview, commit) stays the same.
  *
  * Only types live here — the Paytm adapter and pipeline logic arrive in Step 3.
@@ -53,7 +53,7 @@ export interface NormalizedTxn {
   rawTag: string | null; // e.g. "#🥘 Food" (kept as-is for categorization)
   remarks: string | null;
   sourceRef: string | null; // UPI Ref No. / bank UTR
-  orderId: string | null; // Paytm Order ID
+  orderId: string | null; // Paytm Order ID / PhonePe Transaction ID
   source: TxnSource;
   /**
    * The statement's own debit/credit side for this row (banks: the DR/CR column; Paytm: derived

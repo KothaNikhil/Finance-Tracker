@@ -79,6 +79,12 @@ npm workspaces: `packages/*`, `mobile`, `web`.
   its last four digits.
 - A card view export (`cardView`) has Spent, Received (card credits) and Net spent, like Activity.
 
+**Statement files**
+- CSV files go through `parseXlsxBytes` too. It keeps every CSV cell as text, so adapters see dates
+ and UTR numbers exactly as printed. Do not read a CSV with plain `XLSX.read`.
+- UPI rows match across Paytm, PhonePe and bank files by UTR (`sourceRef`). The first file imported
+ owns the row. PhonePe gives only the last 4 digits, so its account name is `Account ••1234`.
+
 **View only (edit lock)**
 - One device edits at a time. Others are view only.
 - Write data only through `getDb()`. Its handle throws `ReadOnlyError` in view only.
