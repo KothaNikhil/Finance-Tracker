@@ -41,6 +41,8 @@ export function moveItem<T extends { id: number }>(items: T[], id: number, offse
   return next;
 }
 
+export const fmtCount = (value: number) => value.toLocaleString('en-IN');
+
 export function inr(paise: number): string {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',

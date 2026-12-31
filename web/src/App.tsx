@@ -24,6 +24,7 @@ import {
   DriveReconnectRequiredError,
   GoogleDriveSyncPort,
 } from './drive';
+import { clearAiSecrets } from './ai-settings';
 import { closeDatabase, exportDatabase, openDatabase } from './database';
 import { VIEW_ONLY_HINT, webDevice } from './edit-session';
 import { requestDriveAccessToken, revokeDriveAccessToken, supabase } from './auth';
@@ -170,6 +171,8 @@ function App() {
     supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
       if (error) setMessage(error.message);
+      // Signed out while this tab was closed. A failed check (no internet) keeps the keys.
+      else if (!data.session) clearAiSecrets();
       sessionUserIdRef.current = data.session?.user.id ?? null;
       setSession(data.session);
       if (!data.session) setGate('signin');
@@ -188,6 +191,7 @@ function App() {
         return;
       }
       if (sessionUserIdRef.current !== nextUserId) {
+        if (sessionUserIdRef.current !== null) clearAiSecrets();
         void revokeDriveAccessToken(driveTokenRef.current);
         resetDriveState();
       }
@@ -204,6 +208,7 @@ function App() {
   useEffect(() => {
     finishSignOutElsewhereRef.current = () => {
       void revokeDriveAccessToken(driveTokenRef.current);
+      clearAiSecrets();
       resetDriveState();
       sessionUserIdRef.current = null;
       setSession(null);
@@ -773,6 +778,7 @@ function App() {
       await revokeDriveAccessToken(driveTokenRef.current);
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
+      clearAiSecrets();
       resetDriveState();
       setGate('signin');
     } catch (error) {
@@ -893,7 +899,7 @@ function SignInScreen({
         <div className="si__pts">
           <div className="si__pt"><Icon name="file_download" /><div className="col gap-0"><span className="t-label">Import many statements at once</span><span className="t-small muted">Drop a quarter’s worth of bank, UPI and card files and review them in one table.</span></div></div>
           <div className="si__pt"><Icon name="sync" /><div className="col gap-0"><span className="t-label">Same data as your phone</span><span className="t-small muted">Both use one file on your Google Drive. One device edits at a time; you can take over or just view.</span></div></div>
-          <div className="si__pt"><Icon name="shield" /><div className="col gap-0"><span className="t-label">Nothing kept in this browser</span><span className="t-small muted">Data loads into this tab from Drive and is gone when you close it.</span></div></div>
+          <div className="si__pt"><Icon name="shield" /><div className="col gap-0"><span className="t-label">No money data kept in this browser</span><span className="t-small muted">Data loads into this tab from Drive and is gone when you close it.</span></div></div>
         </div>
       </aside>
 

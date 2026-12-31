@@ -1,0 +1,13 @@
+/* The "Suggest categories" dialog: a list of the exact text that will be sent, with a tick per line. */
+.ai-tick { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; cursor: pointer; }
+.ai-tick .cb { pointer-events: none; }
+.ai-list { border: var(--hairline) solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.ai-list .ai-tick { padding: var(--sp-1) var(--sp-2); }
+.ai-list .ai-tick:focus-visible { outline-offset: -2px; }
+.ai-list__head { border-bottom: var(--hairline) solid var(--border); background: var(--background-selected); }
+.ai-list__count, .ai-list__meta { margin-left: auto; text-align: right; flex-shrink: 0; }
+.ai-list__rows { max-height: min(320px, 40vh); overflow: auto; }
+.ai-list__rows .ai-tick { content-visibility: auto; contain-intrinsic-size: auto 36px; }
+.ai-list__rows .ai-tick + .ai-tick { border-top: var(--hairline) solid var(--border); }
+.ai-list__text { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+@media (max-width: 1199px) { .ai-suggest-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); } }

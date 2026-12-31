@@ -21,12 +21,14 @@ import {
   reorderSubcategories,
   setCategoryEmoji,
 } from '@finance-tracker/core/db/repository';
+import { AI_PROVIDER_IDS, AI_PROVIDERS, GROQ_DATA_CONTROLS_URL, type AiProvider, type AiProviderId } from '@finance-tracker/core/ai/providers';
 import { categories, loans, paymentModes, people, subcategories, transactions } from '@finance-tracker/core/db/schema';
 import { getDb } from '@finance-tracker/core/db/runtime';
 import { CURRENT_SCHEMA_VERSION } from '@finance-tracker/core/db/migrations';
 import { getImportLog, subscribeImportLog } from '@finance-tracker/core/import/import-log';
 import type { SnapshotFile } from '@finance-tracker/core/sync/engine';
 import type { SaveStatus } from './App';
+import { deleteAiKey, getAiKeyHint, getAiProvider, saveAiKey, setAiProvider } from './ai-settings';
 import { moveItem, useDatabaseRevision } from './feature-utils';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
 import { exportDatabase } from './database';
@@ -36,7 +38,7 @@ import { friendlyDateTime, Icon, initials, longDate } from './shell';
 import { applyTheme, getStoredTheme, type ThemePreference } from './theme';
 import './SettingsPage.css';
 
-type SettingsSection = 'categories' | 'modes' | 'people' | 'appearance' | 'drive' | 'account' | 'danger';
+type SettingsSection = 'categories' | 'modes' | 'people' | 'appearance' | 'ai' | 'drive' | 'account' | 'danger';
 
 interface SettingsPageProps {
   email: string;
@@ -59,6 +61,7 @@ const NAV: ({ group: string } | { id: SettingsSection; label: string; icon: Icon
   { id: 'people', label: 'People & groups', icon: 'group' },
   { group: 'PREFERENCES' },
   { id: 'appearance', label: 'Appearance', icon: 'palette' },
+  { id: 'ai', label: 'AI suggestions', icon: 'auto_awesome' },
   { group: 'DATA' },
   { id: 'drive', label: 'Drive & backups', icon: 'cloud' },
   { id: 'account', label: 'Google account', icon: 'account_circle' },
@@ -100,6 +103,7 @@ export function SettingsPage(props: SettingsPageProps) {
             {section === 'modes' && <ModesSection />}
             {section === 'people' && <PeopleSection name={props.name} />}
             {section === 'appearance' && <AppearanceSection />}
+            {section === 'ai' && <AiSection />}
             {section === 'drive' && <DriveSection {...props} />}
             {section === 'account' && <AccountSection {...props} />}
             {section === 'danger' && <DangerSection onBeforeDelete={props.onBeforeDelete} />}
@@ -635,6 +639,85 @@ function AppearanceSection() {
   );
 }
 
+/* ------------------------------------------------------------------ AI suggestions */
+
+function AiSection() {
+  const [providerId, setProviderId] = useState<AiProviderId>(() => getAiProvider().id);
+  const choose = (id: AiProviderId) => {
+    setAiProvider(id);
+    setProviderId(id);
+  };
+  return (
+    <section className="sec" aria-label="AI suggestions">
+      <SectionHead title="AI suggestions" copy="Optional. Suggests categories for transactions your rules can’t sort, only when you ask in Activity." />
+      <div className="card card--lg col gap-3" style={{ maxWidth: 720 }}>
+        <div className="col gap-1">
+          <span className="field__label">Provider</span>
+          <div className="seg" role="radiogroup" aria-label="AI provider">
+            {AI_PROVIDER_IDS.map((id) => (
+              <button key={id} type="button" role="radio" aria-checked={providerId === id} className={`seg__item${providerId === id ? ' is-selected' : ''}`} onClick={() => choose(id)}>{AI_PROVIDERS[id].label}</button>
+            ))}
+          </div>
+          <span className="field__help">The app never switches provider by itself, even when a limit is reached.</span>
+        </div>
+        {providerId === 'groq' && (
+          <div className="banner banner--wrap"><Icon name="shield" />
+            <div className="banner__copy t-small">Turn on <b>Zero Data Retention</b> in <a className="ai-link" href={GROQ_DATA_CONTROLS_URL} target="_blank" rel="noreferrer">Groq’s Data Controls settings</a>, so Groq does not keep what you send.</div></div>
+        )}
+        {AI_PROVIDERS[providerId].consentWarning && (
+          <div className="banner banner--wrap banner--review"><Icon name="warning" />
+            <div className="banner__copy t-small">{AI_PROVIDERS[providerId].consentWarning}</div></div>
+        )}
+      </div>
+      <div className="card card--lg col gap-3" style={{ maxWidth: 720 }}>
+        {AI_PROVIDER_IDS.map((id) => <AiKeyField key={id} provider={AI_PROVIDERS[id]} />)}
+        <span className="t-caption muted">Keys are saved in this browser only, never in Google Drive or backups. Signing out deletes them.</span>
+      </div>
+    </section>
+  );
+}
+
+function AiKeyField({ provider }: { provider: AiProvider }) {
+  const [hint, setHint] = useState(() => getAiKeyHint(provider.id));
+  const [draft, setDraft] = useState('');
+  const { notice, run } = useAction();
+  const fieldId = `ai-key-${provider.id}`;
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    void run(() => {
+      saveAiKey(provider.id, draft);
+      setDraft('');
+      setHint(getAiKeyHint(provider.id));
+      return `${provider.name} key saved.`;
+    });
+  };
+  const remove = () => void run(() => {
+    deleteAiKey(provider.id);
+    setHint(null);
+    return `${provider.name} key deleted.`;
+  });
+  return (
+    <form className="col gap-1" onSubmit={save}>
+      {hint
+        ? <span className="field__label">{provider.name} key</span>
+        : <label className="field__label" htmlFor={fieldId}>{provider.name} key</label>}
+      {hint ? (
+        <div className="row gap-2 ai-key">
+          <span className="grow t-small">Key saved, ends in {hint}</span>
+          <button type="button" className="btn btn--sm btn--danger" onClick={remove}><Icon name="delete" />Delete<span className="sr-only"> {provider.name} key</span></button>
+        </div>
+      ) : (
+        <div className="row gap-2 ai-key">
+          <span className="field__box field__box--sm grow"><input id={fieldId} type="password" autoComplete="off" spellCheck={false} placeholder={`Paste your ${provider.name} key`} value={draft} onChange={(event) => setDraft(event.target.value)} /></span>
+          <button type="submit" className="btn btn--sm btn--primary" disabled={!draft.trim()}>Save<span className="sr-only"> {provider.name} key</span></button>
+        </div>
+      )}
+      <span className="field__help">Create a free key at <a className="ai-link" href={provider.keyUrl} target="_blank" rel="noreferrer">{new URL(provider.keyUrl).host}</a>.</span>
+      <NoticeBanner notice={notice} />
+    </form>
+  );
+}
+
 /* ------------------------------------------------------------------ Drive & backups */
 
 const STATUS_BADGE: Record<SaveStatus, { className: string; icon: IconName; label: string }> = {
@@ -718,7 +801,7 @@ function DriveSection(props: SettingsPageProps) {
 
   return (
     <section className="sec" aria-label="Drive & backups">
-      <SectionHead title="Drive & backups" copy="Your data lives in one file on your Google Drive. The website keeps nothing in this browser." />
+      <SectionHead title="Drive & backups" copy="Your data lives in one file on your Google Drive. The website keeps no money data in this browser." />
       <ViewOnlyNote readOnly={readOnly} />
       <NoticeBanner notice={notice} />
       <div className="card card--lg col gap-3">

@@ -16,8 +16,8 @@ const SEPARATED_DIGITS = new RegExp(`\\+?\\p{Nd}(?:[\\s().-]{0,2}\\p{Nd}){${MIN_
 const WORD = /[\p{L}\p{M}\p{N}]+/gu;
 const DIGIT = /\p{Nd}/gu;
 /** Separators left behind once the text between them is gone. */
-const EMPTY_SEPARATORS = /([/|:;,_*#-])(?:\s*[/|:;,_*#-])+/g;
-const EDGE_SEPARATORS = /^[\s/|:;,_*#-]+|[\s/|:;,_*#-]+$/g;
+const EMPTY_SEPARATORS = /([/|:;,_*#·•-])(?:\s*[/|:;,_*#·•-])+/g;
+const EDGE_SEPARATORS = /^[\s/|:;,_*#·•-]+|[\s/|:;,_*#·•-]+$/g;
 
 export function cleanForAi(value: string | null | undefined): string {
   if (!value) return '';
