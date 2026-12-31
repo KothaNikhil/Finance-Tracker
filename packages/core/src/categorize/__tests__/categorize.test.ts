@@ -205,6 +205,42 @@ describe('categorize — learned rules (highest priority)', () => {
   });
 });
 
+describe('categorize — rules taught on money in', () => {
+  const received = (over: Partial<CategorizeInput>) => input({ direction: 'in', kind: 'received', ...over });
+  const rule = (matcherType: LearnedRule['matcherType'], matcherKey: string, category: string): LearnedRule =>
+    ({ matcherType, matcherKey, categoryId: catId(category), subcategoryId: null });
+
+  it('files money from the same payee', () => {
+    const learned = [rule('in_merchant', 'ramesh', 'Others')];
+    expect(categorize(received({ counterpartyName: 'Ramesh' }), INDEX, learned)).toMatchObject({
+      categoryId: catId('Others'), needsReview: false, via: 'learned',
+    });
+  });
+
+  it('never touches money paid to that payee', () => {
+    const learned = [rule('in_merchant', 'ramesh', 'Others'), rule('in_vpa', 'ramesh ybl', 'Others'), rule('in_note', 'party', 'Others')];
+    const s = categorize(input({ kind: 'sent', counterpartyName: 'Ramesh', counterpartyVpa: 'ramesh@ybl', remarks: 'party' }), INDEX, learned);
+    expect(s.categoryId).toBeNull();
+    expect(s.needsReview).toBe(true);
+  });
+
+  it('beats a general payee rule, which still applies when there is none for money in', () => {
+    const general = rule('merchant', 'ramesh', 'Groceries');
+    expect(categorize(received({ counterpartyName: 'Ramesh' }), INDEX, [general]).categoryId).toBe(catId('Groceries'));
+    expect(categorize(received({ counterpartyName: 'Ramesh' }), INDEX, [general, rule('in_merchant', 'ramesh', 'Others')]).categoryId)
+      .toBe(catId('Others'));
+  });
+
+  it('lets a taught note file money received, but not a general or built-in note word', () => {
+    const row = received({ remarks: 'dosa' });
+    expect(categorize(row, INDEX).categoryId).toBeNull();
+    expect(categorize(row, INDEX, [rule('note', 'dosa', 'Groceries')]).categoryId).toBeNull();
+    expect(categorize(row, INDEX, [rule('in_note', 'dosa', 'Groceries')])).toMatchObject({
+      categoryId: catId('Groceries'), needsReview: false,
+    });
+  });
+});
+
 describe('rule tables stay consistent with the seed categories', () => {
   it('every tag alias points at a real seed category (and sub-category, if named)', () => {
     const problems: string[] = [];

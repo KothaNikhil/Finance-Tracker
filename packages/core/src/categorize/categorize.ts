@@ -7,7 +7,11 @@
  *   The note beats the learned payee and the merchant brand. A Paytm tag can only confirm it:
  *     - tag agrees  → keep the note's category (and its sub-category), no review
  *     - tag differs → still suggest the note's category, but flag the row for review
- *   Intentional transfers (transfer tag, or a self/received row with no tag) are never re-filed.
+ *   Intentional transfers (transfer tag, or a self/received row with no tag) are never re-filed,
+ *   except by a note the user taught on a money-in row.
+ *
+ *   MONEY IN — rules taught on money-in rows (`in_*`) are tried before the general ones, and are
+ *   never used for money out.
  *
  *   WITHOUT A NOTE — strongest to weakest:
  *     1. Learned payee   — what the user's past edits taught us (by VPA, then merchant name)
@@ -32,6 +36,7 @@ import type {
   CategorizeInput,
   CategorySuggestion,
   LearnedRule,
+  MatcherType,
   SubcategoryRef,
 } from './types';
 
@@ -99,14 +104,15 @@ function resolveByName(
 function matchLearnedPayee(input: CategorizeInput, index: CategoryIndex, learned: LearnedRule[]): CategorySuggestion | null {
   if (learned.length === 0) return null;
 
-  const keys: Record<string, string> = {
-    vpa: normalizeText(input.counterpartyVpa),
-    merchant: normalizeText(input.counterpartyName),
-  };
-
+  const vpa = normalizeText(input.counterpartyVpa);
+  const merchant = normalizeText(input.counterpartyName);
   // VPA is the most precise (same payee) → prefer it over the merchant name.
-  for (const matcherType of ['vpa', 'merchant'] as const) {
-    const key = keys[matcherType];
+  const anyDirection: [MatcherType, string][] = [['vpa', vpa], ['merchant', merchant]];
+  const candidates: [MatcherType, string][] = input.direction === 'in'
+    ? [['in_vpa', vpa], ['in_merchant', merchant], ...anyDirection]
+    : anyDirection;
+
+  for (const [matcherType, key] of candidates) {
     if (!key) continue;
     const rule = learned.find((r) => r.matcherType === matcherType && r.matcherKey === key);
     if (!rule) continue;
@@ -229,6 +235,28 @@ interface NoteMatch {
   ambiguous: boolean;
   /** True when a rule the user taught us matched (stronger than a static keyword). */
   learned: boolean;
+  /** True when the user taught this note on a money-in row, so it may file plain money received. */
+  moneyIn?: boolean;
+}
+
+/** The first learned rule of one note type whose key matches the note, or one of its words. */
+function matchLearnedNote(
+  matcherType: 'note' | 'in_note',
+  note: string,
+  index: CategoryIndex,
+  learned: LearnedRule[],
+): Pick<NoteMatch, 'categoryId' | 'subcategoryId'> | null {
+  const tokens = note.split(' ').filter(Boolean);
+  for (const rule of learned) {
+    if (rule.matcherType !== matcherType || !rule.matcherKey) continue;
+    const hit = fuzzyEqual(note, rule.matcherKey) || tokens.some((t) => fuzzyEqual(t, rule.matcherKey));
+    if (!hit) continue;
+    const cat = index.byId.get(rule.categoryId);
+    if (!cat) continue; // category deleted since it was learned
+    const subValid = rule.subcategoryId != null && cat.subcategories.some((s) => s.id === rule.subcategoryId);
+    return { categoryId: cat.id, subcategoryId: subValid ? rule.subcategoryId : null };
+  }
+  return null;
 }
 
 /**
@@ -240,18 +268,12 @@ interface NoteMatch {
 function matchNote(input: CategorizeInput, index: CategoryIndex, learned: LearnedRule[]): NoteMatch | null {
   const note = normalizeText([input.userNote, input.remarks].filter(Boolean).join(' '));
   if (!note) return null;
-  const tokens = note.split(' ').filter(Boolean);
 
   // 1. Learned note rules — fuzzy against the whole note or any single token.
-  for (const rule of learned) {
-    if (rule.matcherType !== 'note' || !rule.matcherKey) continue;
-    const hit = fuzzyEqual(note, rule.matcherKey) || tokens.some((t) => fuzzyEqual(t, rule.matcherKey));
-    if (!hit) continue;
-    const cat = index.byId.get(rule.categoryId);
-    if (!cat) continue; // category deleted since it was learned
-    const subValid = rule.subcategoryId != null && cat.subcategories.some((s) => s.id === rule.subcategoryId);
-    return { categoryId: cat.id, subcategoryId: subValid ? rule.subcategoryId : null, ambiguous: false, learned: true };
-  }
+  const moneyIn = input.direction === 'in' ? matchLearnedNote('in_note', note, index, learned) : null;
+  if (moneyIn) return { ...moneyIn, ambiguous: false, learned: true, moneyIn: true };
+  const taught = matchLearnedNote('note', note, index, learned);
+  if (taught) return { ...taught, ambiguous: false, learned: true };
 
   // 2. Static note keywords — whole-word match (pad so we match whole tokens only).
   const padded = ` ${note} `;
@@ -332,6 +354,8 @@ export function categorize(
   const tag = matchTag(input, index);
   const note = matchNote(input, index, learned);
 
+  // The user taught this note on money in, so a "money received" tag doesn't contradict it.
+  if (note?.moneyIn) return decideFromNote(input, note, tag?.via === 'transfer' ? null : tag);
   if (note && !isIntentionalTransfer(input, tag)) return decideFromNote(input, note, tag);
 
   return (

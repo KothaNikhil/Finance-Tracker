@@ -1154,10 +1154,12 @@ export function deleteLoanTransaction(txnId: number): void {
  * Teach the categorizer from a confirmed row. A concise note is the reason for the category, so it
  * is learned INSTEAD of the payee — otherwise one "snacks" payment to a person would overwrite what
  * that person is usually paid for. Without a learnable note, learn the payee (VPA + merchant).
+ * A money-in row teaches money in only, so what someone sends you never files what you pay them.
  */
 function learnFromTxn(txnId: number, categoryId: number, subcategoryId: number | null): void {
   const row = getDb()
     .select({
+      direction: transactions.direction,
       vpa: transactions.counterpartyVpa,
       name: transactions.counterpartyName,
       remarks: transactions.remarks,
@@ -1172,14 +1174,15 @@ function learnFromTxn(txnId: number, categoryId: number, subcategoryId: number |
 
   // Only CONCISE notes (e.g. "uthappam", "biriyani") become rules; long free text would be noisy.
   // Prefer the user's hand-typed note over the imported remarks.
+  const moneyIn = row.direction === 'in';
   const note = normalizeText(row.note || row.remarks);
   if (note && note.split(' ').length <= MAX_LEARNED_NOTE_WORDS) {
-    upsertRule('note', note, categoryId, subcategoryId, now);
+    upsertRule(moneyIn ? 'in_note' : 'note', note, categoryId, subcategoryId, now);
     return;
   }
 
-  upsertRule('vpa', normalizeText(row.vpa), categoryId, subcategoryId, now);
-  upsertRule('merchant', normalizeText(row.name), categoryId, subcategoryId, now);
+  upsertRule(moneyIn ? 'in_vpa' : 'vpa', normalizeText(row.vpa), categoryId, subcategoryId, now);
+  upsertRule(moneyIn ? 'in_merchant' : 'merchant', normalizeText(row.name), categoryId, subcategoryId, now);
 }
 
 /**
