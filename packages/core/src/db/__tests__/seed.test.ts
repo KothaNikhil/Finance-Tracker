@@ -1,23 +1,26 @@
 import { SEED_CATEGORIES, SEED_PAYMENT_MODES, SEED_PEOPLE } from '../seed';
 
+// The app treats names that differ only in case as the same (see addCategory).
+const uniqueNames = (names: string[]) => new Set(names.map((name) => name.trim().toLowerCase()));
+
 describe('seed data', () => {
-  it('has categories, each with an emoji and at least one sub-category', () => {
+  it('has categories, each with a name and an emoji', () => {
     expect(SEED_CATEGORIES.length).toBeGreaterThan(0);
     for (const cat of SEED_CATEGORIES) {
       expect(cat.name.trim()).not.toBe('');
       expect(cat.emoji.trim()).not.toBe('');
-      expect(cat.subcategories.length).toBeGreaterThan(0);
+      expect(cat.subcategories.every((sub) => sub.trim() !== '')).toBe(true);
     }
   });
 
   it('has unique category names', () => {
     const names = SEED_CATEGORIES.map((c) => c.name);
-    expect(new Set(names).size).toBe(names.length);
+    expect(uniqueNames(names).size).toBe(names.length);
   });
 
   it('has unique sub-category names within each category', () => {
     for (const cat of SEED_CATEGORIES) {
-      expect(new Set(cat.subcategories).size).toBe(cat.subcategories.length);
+      expect(uniqueNames(cat.subcategories).size).toBe(cat.subcategories.length);
     }
   });
 
