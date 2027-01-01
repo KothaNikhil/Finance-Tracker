@@ -7,6 +7,7 @@
  */
 
 import { normalizeText, type CategoryIndex, type CategoryRef } from '../categorize';
+import type { TxnSource } from '../import/types';
 import { requestAiJson, type AiFetch, type AiResponse } from './client';
 import { AiError, AiStoppedError, type AiErrorKind } from './errors';
 import type { AiProvider } from './providers';
@@ -43,11 +44,14 @@ export interface AiAnswer {
 /** Bank descriptions of payments to or from a person's account. */
 const PERSON_NARRATION = /^\s*(?:UPI|IMPS)\/P2A\//i;
 
+/** UPI apps whose "Received from" rows name a person. Their "Paid to" rows can be a shop or a person. */
+const UPI_APP_SOURCES: ReadonlySet<string> = new Set<TxnSource>(['paytm', 'phonepe']);
+
 /** True when the statement says the other side is a person. SBI and KVB statements do not say. */
 function isClearlyPerson(row: AiCandidate): boolean {
   return (
     row.kind === 'sent' ||
-    (row.source === 'paytm' && row.kind === 'received') ||
+    (UPI_APP_SOURCES.has(row.source) && row.kind === 'received') ||
     PERSON_NARRATION.test(row.rawDetails)
   );
 }

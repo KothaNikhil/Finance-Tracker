@@ -89,6 +89,13 @@ describe('prepareQuestions', () => {
     expect(notSent).toBe(1);
   });
 
+  it.each(['paytm', 'phonepe'])('never sends the name of someone who paid the user through %s', (source) => {
+    const received = { direction: 'in', kind: 'received', source, counterpartyName: 'Rahul Verma', rawDetails: 'Received from Rahul Verma' } as const;
+    const { questions, notSent } = prepareQuestions([row({ ...received, note: 'movie' }), row(received)]);
+    expect(questions.map((q) => [q.note, q.payee])).toEqual([['movie', '']]);
+    expect(notSent).toBe(1);
+  });
+
   it('asks once for rows that look the same, but keeps money in and money out apart', () => {
     const { questions } = prepareQuestions([
       row({ counterpartyName: 'Shop 123456' }), row({ counterpartyName: 'SHOP 987654' }),

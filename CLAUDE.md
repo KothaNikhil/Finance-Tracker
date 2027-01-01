@@ -97,6 +97,8 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 - Never switch provider automatically, whatever fails. A provider is only settings in `providers.ts`.
 - Never send amounts, dates, account names, UPI IDs or numbers of 4+ digits. All text goes through
   `cleanForAi`, and the dialog must show the exact text before it is sent.
+- A new UPI app importer must be added to `UPI_APP_SOURCES` in `suggest.ts`, or the names of people who
+  paid the user are sent.
 - `runSuggestions` itself checks the key and the Gemini "I understand" tick, not only the button.
 - Suggestions are saved with `saveAiSuggestions` as "Needs review" and teach no rule until accepted.
 - Choices on money-in rows are learned as `in_*` rules, for money in only (`mobile/CLAUDE.md`).
