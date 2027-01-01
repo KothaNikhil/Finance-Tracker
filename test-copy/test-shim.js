@@ -7,6 +7,8 @@
   const FOLDER_NAME = 'Finance Tracker';
   const FOLDER_ID = 'test-folder';
   const SQLITE_HEADER = 'SQLite format 3\u0000';
+  const SAMPLE_FILE_PATH = '/sample.db';
+  const AI_HOSTS = ['api.groq.com', 'generativelanguage.googleapis.com'];
   const SESSION_SECONDS = 10 * 365 * 24 * 60 * 60;
 
   const now = () => new Date().toISOString();
@@ -115,7 +117,7 @@
     return describe(updated);
   }
 
-  // --- network: nothing leaves this browser ------------------------------------------------------
+  // --- network: only AI suggestions leave this browser -------------------------------------------
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const request = input instanceof Request ? input : null;
@@ -123,6 +125,7 @@
     if (url.origin === location.origin || url.protocol === 'data:' || url.protocol === 'blob:') {
       return realFetch(input, init);
     }
+    if (AI_HOSTS.includes(url.hostname)) return realFetch(input, init);
     if (url.hostname === 'www.googleapis.com') {
       return drive(url, init?.method ?? request?.method ?? 'GET', new Headers(init?.headers ?? request?.headers), init?.body);
     }
@@ -171,6 +174,17 @@
       return;
     }
     if (!confirm('Replace the test data in this browser with a copy of this file? Your original file is not changed.')) return;
+    await replaceData(bytes);
+  }
+
+  async function useSampleData() {
+    if (!confirm('Replace the test data in this browser with made-up sample transactions?')) return;
+    const response = await realFetch(SAMPLE_FILE_PATH);
+    if (!response.ok) throw new Error(`The server answered ${response.status}.`);
+    await replaceData(new Uint8Array(await response.arrayBuffer()));
+  }
+
+  async function replaceData(bytes) {
     for (const stored of await allFiles()) await removeFile(stored.id);
     await putFile(newFile(LIVE_FILE_NAME, 'application/x-sqlite3', [FOLDER_ID], bytes));
     location.reload();
@@ -194,7 +208,7 @@
     const button = 'font:inherit;border:1px solid #7a5200;border-radius:999px;background:#fff;color:#3d2900;padding:6px 12px;';
     const bar = element('div', 'background:#ffe9b8;color:#3d2900;padding:8px 12px;font:13px/1.4 system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:8px;align-items:center;');
     bar.setAttribute('role', 'note');
-    bar.append(element('span', 'flex:1 1 220px;', 'TEST COPY. Everything stays in this browser. Your real data and Google Drive are not touched.'));
+    bar.append(element('span', 'flex:1 1 220px;', 'TEST COPY. Data stays in this browser, except text you choose to send to the AI. Your real data and Google Drive are not touched.'));
 
     const picker = element('input', 'display:none;');
     picker.type = 'file';
@@ -203,12 +217,14 @@
       if (file) useDataCopy(file).catch((error) => alert(`Could not load the file. ${error.message}`));
       picker.value = '';
     });
+    const sample = element('button', button, 'Try sample data');
+    sample.addEventListener('click', () => useSampleData().catch((error) => alert(`Could not load the sample. ${error.message}`)));
     const load = element('button', button, 'Use a copy of my data');
     load.addEventListener('click', () => picker.click());
     const erase = element('button', button, 'Erase test data');
     erase.addEventListener('click', () => eraseTestData().catch((error) => alert(`Could not erase. ${error.message}`)));
 
-    bar.append(load, erase, picker);
+    bar.append(sample, load, erase, picker);
     document.body.prepend(bar);
   });
 })();

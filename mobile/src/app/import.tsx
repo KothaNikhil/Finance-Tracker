@@ -539,10 +539,13 @@ export default function ImportScreen() {
     if (reviewCount === 0) return;
     Alert.alert(
       'Accept all suggestions?',
-      `Clears the “Needs review” flag on ${reviewCount} transaction(s), keeping the auto-picked categories. You can still edit any of them later.`,
+      'Keeps the auto-picked categories. Transactions with no category stay in “Needs review”. You can still edit any of them later.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Accept all', onPress: () => acceptAllReviews() },
+        { text: 'Accept all', onPress: () => {
+          const { left } = acceptAllReviews();
+          if (left > 0) Alert.alert('Some still need a category', `${left} ${left === 1 ? 'transaction stays' : 'transactions stay'} in “Needs review”.`);
+        } },
       ],
     );
   }, [reviewCount]);

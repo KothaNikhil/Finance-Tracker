@@ -31,6 +31,7 @@ A local-first Android and iPhone app (Expo / React Native) that replaces a yearl
 - **Statement import** — Paytm UPI (`.xlsx`), PhonePe UPI (`.csv`), Axis Bank, Karur Vysya Bank, and SBI (`.xls` / `.xlsx`), plus password-protected Axis credit-card PDFs. Detection is automatic; overlapping files are de-duplicated before save.
 - **Preview then save** — totals, duplicates, skipped rows, and suggested categories are shown first. Nothing is written until you confirm. The last import can be reverted as a batch.
 - **Auto-categorization** — merchant rules, Paytm tags, and learned edits pick a category and sub-category. Low-confidence rows are flagged **Needs review**.
+- **AI suggestions (website, optional)** — for rows the rules cannot sort, ask Groq or Gemini with your own free key. You see the exact text first; UPI IDs, long numbers and amounts are not sent. Off until you add a key in Settings.
 - **Honest totals** — self-transfers, including credit-card bill payments, are excluded from spending and income. Card purchases count as spending, and card credits reduce net spent.
 - **Home and Activity** — month/year net spent, category breakdown, search and filters, and a filtered Excel export.
 - **Card activity** — view one card's statement rows with or without known bank payments to that card. Label a credit **Received**, **Refund**, or **Cashback** without matching it to a purchase.

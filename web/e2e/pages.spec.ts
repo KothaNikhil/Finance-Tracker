@@ -153,11 +153,11 @@ test('Settings adds a category and saves it to Drive', async ({ page }) => {
   await page.goto('/settings?section=categories');
 
   await page.getByRole('button', { name: 'New category' }).click();
-  await page.getByRole('textbox', { name: 'New category name' }).fill('Pets');
+  await page.getByRole('textbox', { name: 'New category name' }).fill('Hobbies');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.locator('section[aria-label="Categories"] .lrow', { hasText: 'Pets' })).toBeVisible();
+  await expect(page.locator('section[aria-label="Categories"] .lrow', { hasText: 'Hobbies' })).toBeVisible();
 
   await expect.poll(() => drive.liveUploads.length, { timeout: SAVE_TIMEOUT_MS }).toBeGreaterThan(0);
   const saved = drive.liveUploads[drive.liveUploads.length - 1];
-  expect(await queryScalar(saved, 'SELECT COUNT(*) FROM categories WHERE name = ?', ['Pets'])).toBe(1);
+  expect(await queryScalar(saved, 'SELECT COUNT(*) FROM categories WHERE name = ?', ['Hobbies'])).toBe(1);
 });

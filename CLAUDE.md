@@ -18,6 +18,7 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 | `packages/core/src/` | Shared logic in plain TypeScript. No React, React Native or browser code. |
 | `├ db/` | Schema, migrations, `repository.ts` (all writes), `queries/`, `runtime.ts` (guards) |
 | `├ import/` | Statement adapters (`adapters/`, registered in `formats.ts`), dedupe, PDF decrypt |
+| `├ ai/` | AI category suggestions: providers, client, text cleaning, batches (website only so far) |
 | `├ sync/`, `drive/`, `backup/` | Sync engine, edit lock, Drive file rules, snapshots |
 | `└ domain/`, `categorize/`, `analytics/`, `lending/`, `export/` | Money and dates, rules, totals, loans, Excel |
 | `web/src/` | Website: Vite, React 19, React Router, sql.js (database in memory). One `*Page.tsx` and `.css` per page |
@@ -101,11 +102,25 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 - After each pause, check that `getDb()` still returns the same database. `saveImportBatch` in
   `core/db/repository.ts` is the example to follow.
 
+**AI suggestions** (`core/ai/`)
+- Never switch provider automatically, whatever fails. A provider is only settings in `providers.ts`.
+- Never send amounts, dates, account names, UPI IDs or numbers of 4+ digits. All text goes through
+  `cleanForAi`, and the dialog must show the exact text before it is sent.
+- A new UPI app importer must be added to `UPI_APP_SOURCES` in `suggest.ts`, or the names of people who
+  paid the user are sent.
+- `runSuggestions` itself checks the key and the Gemini "I understand" tick, not only the button.
+- "Accept all" (`acceptAllReviews`) leaves rows that are missing a category in review, on both apps.
+- Suggestions are saved with `saveAiSuggestions` as "Needs review" and teach no rule until accepted.
+- Choices on money-in rows are learned as `in_*` rules, for money in only (`mobile/CLAUDE.md`).
+- Never call a real provider from a test. Use the fake `fetch` in core, or `mockAi` in e2e tests.
+
 **Website storage**
 - Do not save financial data in the browser. It lives in memory only. `localStorage` is fine for
-  display settings such as the theme.
+  display settings such as the theme, and for the user's own AI keys (`web/src/ai-settings.ts`), which
+  sign-out must delete. Never put those keys in the database, Drive, exports or logs.
 - The one exception is `test-copy/`, which keeps test data in the browser and is never deployed. Its
   `test-shim.js` imitates sign-in and Drive: update it when either changes in `web/`.
+  It may call only the two AI services. A new provider must be added to `build.mjs` and the shim.
 - Do not put secrets in `web/`. The Supabase key and Google client ID there are public by design.
 - If you add a service that receives user data, update `web/public/privacy.html`.
 - Keep the `google-site-verification` tag in `web/index.html`. Google uses it to confirm ownership.
@@ -127,8 +142,8 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 - Core and phone tests sit in `__tests__/` folders. Jest in `mobile/` runs both.
 - Website unit tests sit next to the code as `web/src/*.test.ts`.
 - In e2e tests, import `test` and `expect` from `./fixtures`, not from `@playwright/test`.
-- `web/e2e/fixtures.ts` fakes sign-in (`seedFakeSession`) and Drive (`mockDrive`), and builds sample
-  databases. Tests never reach the real Google Drive or Supabase.
+- `web/e2e/fixtures.ts` fakes sign-in (`seedFakeSession`), Drive (`mockDrive`) and the AI providers
+  (`mockAi`), and builds sample databases. Tests never reach the real services.
 - `accessibility.spec.ts` runs axe on every page. Colour contrast is left out on purpose.
 
 ## Deploy the website

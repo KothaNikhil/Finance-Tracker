@@ -86,9 +86,15 @@ export interface KeywordRule {
   ambiguous?: boolean;
 }
 
+/**
+ * Words that make a clinic, hospital or pharmacy one for animals. The Medicine & Health brand rules
+ * skip such payees, so the row asks for a category instead of counting as the user's own health cost.
+ */
+export const ANIMAL_CARE = /\b(?:pets?|vet|vets|veterinary|veterinarian|animals?|dogs?|cats?)\b/;
+
 const FOOD = 'Food & Dining';
 const GROC = 'Groceries';
-const MED = 'Medicine & Health';
+export const MED = 'Medicine & Health';
 
 export const KEYWORD_RULES: KeywordRule[] = [
   // ── Brands (substring match on name / narration / VPA) ─────────────────────────────────────

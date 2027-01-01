@@ -15,7 +15,7 @@ const START_TIMEOUT_MS = 120_000;
 const LOG_LINES_ON_FAILURE = 20;
 const IS_WINDOWS = process.platform === 'win32';
 
-buildTestCopy();
+await buildTestCopy();
 
 const server = await preview({
   root: fileURLToPath(new URL('../web', import.meta.url)),

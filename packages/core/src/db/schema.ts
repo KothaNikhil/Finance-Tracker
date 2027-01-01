@@ -160,7 +160,7 @@ export const categoryRules = sqliteTable(
   'category_rules',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    matcherType: text('matcher_type').notNull(), // 'vpa' | 'merchant' | 'tag'
+    matcherType: text('matcher_type').notNull(), // a MatcherType (see categorize/types.ts)
     matcherKey: text('matcher_key').notNull(), // normalized
     categoryId: integer('category_id')
       .notNull()

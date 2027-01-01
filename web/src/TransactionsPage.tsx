@@ -16,6 +16,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import {
   acceptAllReviews,
+  type AcceptAllResult,
   acceptTransactionReview,
   addCategory,
   addPerson,
@@ -56,10 +57,11 @@ import {
 } from '@finance-tracker/core/analytics/card-activity';
 import { getDb } from '@finance-tracker/core/db/runtime';
 import { countableActivityPaise, groupActivityLoanSlices } from './activity-totals';
-import { inr, PHONE_MEDIA, useDatabaseRevision, useMediaQuery } from './feature-utils';
+import { fmtCount, inr, PHONE_MEDIA, useDatabaseRevision, useMediaQuery } from './feature-utils';
 import { useReadOnly, VIEW_ONLY_HINT } from './edit-session';
 import { useModalFocus } from './focus';
 import type { IconName } from './icon-names';
+import { SuggestCategoriesDialog } from './SuggestCategoriesDialog';
 import { DetailPanel, Icon, MONTHS_LONG, MONTHS_SHORT, TopActions, formatInr, longDate, shortDate } from './shell';
 import './TransactionsPage.css';
 
@@ -115,7 +117,6 @@ function paymentDestination(txn: TransactionRow, cards: CardOption[], legacyAcco
 
 /* ---------------- Small helpers ---------------- */
 
-const fmtCount = (value: number) => value.toLocaleString('en-IN');
 const hhmm = (time: string | null) => (time ?? '').slice(0, 5);
 function time12(time: string | null): string {
   if (!time) return '';
@@ -310,6 +311,11 @@ function CategoryPicker({
 
 /* ---------------- Page ---------------- */
 
+function acceptAllNotice({ accepted, left }: AcceptAllResult): string {
+  const done = `Accepted ${fmtCount(accepted)} ${accepted === 1 ? 'suggestion' : 'suggestions'}.`;
+  return left === 0 ? done : `${done} ${fmtCount(left)} still ${left === 1 ? 'needs' : 'need'} a category.`;
+}
+
 export function TransactionsPage({ search, onSearchChange }: { search: string; onSearchChange: (value: string) => void }) {
   const revision = useDatabaseRevision();
   const [params, setParams] = useSearchParams();
@@ -445,6 +451,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
+  const [suggestOpen, setSuggestOpen] = useState(false);
   const [columns, setColumns] = useState<{ account: boolean; person: boolean }>(() => {
     try { return { account: true, person: true, ...JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? '{}') }; } catch { return { account: true, person: true }; }
   });
@@ -474,8 +481,8 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
   });
   const allSelected = filtered.length > 0 && filtered.every((txn) => selectedIds.has(txn.id));
   const toggleAll = () => !readOnly && setSelectedIds(allSelected ? new Set() : new Set(filtered.map((txn) => txn.id)));
-  const clearFilters = () => {
-    updateParams(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
+  const clearFilters = (then: Record<string, string> = {}) => {
+    updateParams({ ...Object.fromEntries(FILTER_KEYS.map((key) => [key, null])), ...then });
     setLocalSearch('');
     onSearchChange('');
   };
@@ -533,8 +540,10 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
     return `${cat.name}${sub ? ` · ${sub.name}` : ''}`;
   };
   const emojiOf = (txn: TransactionRow) => (txn.categoryId == null ? null : categoryMap.get(txn.categoryId)?.emoji) || (txn.categoryId == null ? '❔' : '•');
+  /** A row in review shows its guess, when there is one, so it can be checked without opening it. */
+  const reviewText = (txn: TransactionRow) => (txn.categoryId == null ? 'Needs a category' : categoryText(txn));
   const catPill = (txn: TransactionRow) => txn.needsReview
-    ? <span className="cat-pill cat-pill--review"><span className="em">❔</span><span>Needs a category</span></span>
+    ? <span className="cat-pill cat-pill--review"><span className="em">{emojiOf(txn)}</span><span>{txn.categoryId != null && <span className="sr-only">Check: </span>}{reviewText(txn)}</span></span>
     : <span className="cat-pill"><span className="em">{emojiOf(txn)}</span><span>{categoryText(txn)}</span></span>;
   const isLoanLinked = (txn: TransactionRow) => txn.loanId != null || nonCardTransferRole(txn) != null || loanSlices.has(txn.id);
   const noteLine = (txn: TransactionRow) => {
@@ -622,8 +631,8 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
           onKeyDown={(event) => { if (event.target === event.currentTarget && event.key === 'Enter') { event.preventDefault(); selectTxn(txn.id); } }}
         >
           {selectionMode && <Check on={on} label={`Select ${payee}`} onToggle={() => toggleSelected(txn.id)} />}
-          <span className="mrow__glyph" aria-hidden="true">{txn.needsReview ? '❔' : emojiOf(txn)}</span>
-          <div className="mrow__left"><span className="t-label">{payee}</span><span className="t-caption muted">{cardLabel ?? (txn.needsReview ? 'Needs a category' : categoryText(txn))} · {shortDate(txn.isoDate)}</span>{cardLabel && <span className="t-caption muted">{accountLine(txn)}</span>}</div>
+          <span className="mrow__glyph" aria-hidden="true">{emojiOf(txn)}</span>
+          <div className="mrow__left"><span className="t-label">{payee}</span><span className="t-caption muted">{cardLabel ?? (txn.needsReview ? reviewText(txn) : categoryText(txn))} · {shortDate(txn.isoDate)}</span>{cardLabel && <span className="t-caption muted">{accountLine(txn)}</span>}</div>
           <div className="mrow__right"><span className={`t-label tabular ${amountClass(txn)}`}>{formatInr(signedPaise(txn), { sign: true })}</span>
             {txn.needsReview ? <span className="badge badge--review">Review</span> : <span className="t-caption muted">{hhmm(txn.time)}</span>}</div>
         </div>
@@ -691,6 +700,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
               reviewOnly={reviewOnly} reviewTotal={reviewTotal}
               columns={columns} setColumns={setColumns}
               updateParams={updateParams} onExport={() => { setMenu(null); setExportOpen(true); }}
+              onSuggest={() => { setMenu(null); setSuggestOpen(true); }}
             />
             {cardScope && <div className="row wrap gap-1" role="group" aria-label="Card activity view">
               <button type="button" className={`chip chip--btn${includePayments ? ' is-set' : ''}`} aria-pressed={includePayments} onClick={() => updateParams({ cardView: null })}>{CARD_VIEW_LABELS.related}</button>
@@ -702,8 +712,8 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
         {reviewOnly && !empty && filtered.length > 0 && (
           <div className="banner banner--review">
             <Icon name="flag" />
-            <div className="banner__copy t-small">{fmtCount(filtered.length)} transactions need a category. Pick one in the panel, or select several and use <b>Set category</b>.</div>
-            <button type="button" className="banner__action" disabled={readOnly} aria-disabled={readOnly || undefined} title={readOnly ? VIEW_ONLY_HINT : undefined} onClick={() => run(() => { const count = acceptAllReviews(); setNotice(`Accepted ${fmtCount(count)} review suggestions.`); })}>Accept all</button>
+            <div className="banner__copy t-small">{fmtCount(filtered.length)} transactions need a check. Open one to accept or change its category, or select several and use <b>Set category</b>.</div>
+            <button type="button" className="banner__action" disabled={readOnly} aria-disabled={readOnly || undefined} title={readOnly ? VIEW_ONLY_HINT : undefined} onClick={() => run(() => { setNotice(acceptAllNotice(acceptAllReviews())); })}>Accept all</button>
           </div>
         )}
         {notice && <div className="banner banner--success" role="status"><Icon name="check_circle" /><div className="banner__copy t-small">{notice}</div><button type="button" className="banner__action" onClick={() => setNotice('')}>Dismiss</button></div>}
@@ -746,7 +756,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
             <span className="empty__icon"><Icon name="search_off" /></span>
             <span className="t-heading">No transactions match</span>
             <span className="t-small muted">{noResultsCopy}</span>
-            <button type="button" className="btn" onClick={clearFilters}>Clear filters</button>
+            <button type="button" className="btn" onClick={() => clearFilters()}>Clear filters</button>
           </div>
         )}
         {empty && (
@@ -828,6 +838,13 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
         />
       )}
 
+      {suggestOpen && (
+        <SuggestCategoriesDialog
+          onClose={() => setSuggestOpen(false)}
+          onReview={() => { setSuggestOpen(false); clearFilters({ review: '1' }); }}
+        />
+      )}
+
       {exportOpen && (
         <ExportDialog
           years={years}
@@ -898,8 +915,10 @@ function Toolbar(props: {
   columns: { account: boolean; person: boolean }; setColumns: (update: (current: { account: boolean; person: boolean }) => { account: boolean; person: boolean }) => void;
   updateParams: (patch: Record<string, string | null>, replace?: boolean) => void;
   onExport: () => void;
+  onSuggest: () => void;
 }) {
   const { menu, setMenu, from, to, years, updateParams } = props;
+  const readOnly = useReadOnly();
   const now = new Date();
   const thisMonth = { from: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`, to: lastDayOfMonth(now.getFullYear(), now.getMonth() + 1) };
   const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
@@ -1038,6 +1057,7 @@ function Toolbar(props: {
       </button>
       <span className="toolbar__spacer hide-phone"></span>
       <ColumnsMenu menu={menu} setMenu={setMenu} columns={props.columns} setColumns={props.setColumns} />
+      <button type="button" className="btn btn--sm" disabled={readOnly} title={readOnly ? VIEW_ONLY_HINT : undefined} onClick={props.onSuggest}><Icon name="auto_awesome" /><span className="ai-suggest-label">Suggest categories</span></button>
       <button type="button" className="btn btn--sm" aria-label="Export" onClick={props.onExport}><Icon name="ios_share" /><span className="hide-phone">Export</span></button>
     </div>
   );
@@ -1259,11 +1279,11 @@ function TransactionDetail({
         <div className="col gap-4" role="tabpanel" aria-label="Overview">
           <div className="dp-section"><span className="t-overline muted">CATEGORY</span>
             <div className={`dp-cat${review ? ' dp-cat--review' : ''}`} ref={catRef}>
-              <span className="dp-cat__em">{review ? '❔' : category?.emoji || (category ? '•' : '❔')}</span>
+              <span className="dp-cat__em">{category?.emoji || (category ? '•' : '❔')}</span>
               <div className="grow col gap-0" style={{ minWidth: 0 }}>
-                <span className="t-label truncate">{review ? 'Needs a category' : catText}</span>
+                <span className="t-label truncate">{review && !category ? 'Needs a category' : catText}</span>
                 <span className={`t-caption ${review ? 'c-review' : 'muted'}`}>{review
-                  ? 'Couldn’t match this payee. Pick one and it will be remembered.'
+                  ? category ? 'This is a guess. Accept it, or pick another one.' : 'Couldn’t match this payee. Pick one and it will be remembered.'
                   : !category ? 'Not counted in any category yet' : txn.autoCategorized ? 'Auto-categorized from payee' : 'Set by you'}</span>
               </div>
               <span className="anchor"><button type="button" className="btn btn--sm" aria-haspopup="dialog" aria-expanded={pickerShown} aria-keyshortcuts="e" {...ro} onClick={() => setPickerOpen(!pickerOpen)}>{review || !category ? 'Pick' : 'Change'}<span className="kbd" style={{ marginLeft: 4 }}>e</span></button></span>

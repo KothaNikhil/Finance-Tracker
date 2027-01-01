@@ -48,8 +48,10 @@ export interface CategoryIndex {
  *  - `note` — the user's hand-typed note; teaches the SUB-CATEGORY (and category when the payee is
  *    unknown). Matched fuzzily to tolerate typos.
  *  - `tag` — a Paytm tag.
+ *  - `in_*` — the same, taught on a money-in row and used only for money in: "gift" from Ramesh says
+ *    nothing about the next payment to Ramesh. App versions that don't know these ignore them.
  */
-export type MatcherType = 'vpa' | 'merchant' | 'note' | 'tag';
+export type MatcherType = 'vpa' | 'merchant' | 'note' | 'tag' | 'in_vpa' | 'in_merchant' | 'in_note';
 
 /**
  * A mapping the user taught us by editing a transaction's category, e.g.

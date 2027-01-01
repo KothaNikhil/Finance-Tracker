@@ -235,7 +235,7 @@ jest.mock('@/services/db/repository', () => ({
   acceptAllReviews: () => {
     const pending = mockDb.txns.filter((r) => r.needsReview);
     pending.forEach((r) => (r.needsReview = false));
-    return pending.length;
+    return { accepted: pending.length, left: 0 };
   },
   getPendingImport: () => {
     const raw = mockDb.meta.get('pending_import');

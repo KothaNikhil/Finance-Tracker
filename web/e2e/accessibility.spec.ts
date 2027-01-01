@@ -13,6 +13,7 @@ const PAGES = [
   { path: '/import', heading: 'Import' },
   { path: '/lending', heading: 'Lending' },
   { path: '/settings', heading: 'Settings' },
+  { path: '/settings?section=ai', heading: 'Settings' },
 ];
 
 async function expectNoViolations(page: Page, label: string) {
@@ -90,6 +91,22 @@ test('dialogs keep keyboard focus inside and return it on close', async ({ page 
   await page.keyboard.press('Escape');
   await expect(confirm).toHaveCount(0);
   await expect(deleteButton).toBeFocused();
+});
+
+test('the suggest categories dialog keeps keyboard focus inside', async ({ page }) => {
+  for (const viewport of [DESKTOP, PHONE]) {
+    await page.setViewportSize(viewport);
+    await signedIn(page);
+    await page.goto('/transactions');
+    const opener = page.getByRole('button', { name: 'Suggest categories' });
+    await opener.click();
+    const dialog = page.getByRole('dialog', { name: 'Suggest categories' });
+    await expectNoViolations(page, 'suggest categories dialog');
+    await expectFocusTrapped(page, dialog);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  }
 });
 
 test('the take over dialog keeps keyboard focus inside', async ({ page }) => {

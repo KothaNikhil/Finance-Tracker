@@ -459,3 +459,58 @@ export async function mockDrive(page: Page, databaseBytes: Uint8Array | null, op
     },
   };
 }
+
+/** Rows the rules could not sort: a shop with private text, a refund, a person with and without a note, and `extra` other shops. */
+export async function createUnsortedDatabase(extra = 0): Promise<Uint8Array> {
+  const raw = await createEmptyDatabase();
+  const insert = (row: { payee: string; direction?: 'in' | 'out'; kind?: string; source?: string; note?: string }) => raw.run(
+    `INSERT INTO transactions (iso_date, paise, direction, kind, counterparty_name, account_name, raw_details, remarks, source, dedupe_key, needs_review, created_at)
+     VALUES ('2026-11-20', 45678, ?, ?, ?, ?, ?, ?, ?, ?, ?, '2026-11-20T10:00:00.000Z')`,
+    [
+      row.direction ?? 'out', row.kind ?? 'other', row.payee, SAMPLE_BANK, row.payee, row.note ?? null, row.source ?? 'bank',
+      `unsorted-${row.payee}-${row.note ?? ''}`, row.direction === 'in' ? 0 : 1,
+    ],
+  );
+  insert({ payee: 'Corner stall 9876543210', note: 'evening chai corner@okaxis' });
+  insert({ payee: 'Office payroll', direction: 'in', kind: 'received' });
+  insert({ payee: 'Rahul Verma', kind: 'sent', source: 'paytm', note: 'court booking' });
+  insert({ payee: 'Asha Rao', kind: 'sent', source: 'paytm' });
+  for (let index = 0; index < extra; index += 1) {
+    const letters = String.fromCharCode(97 + Math.floor(index / 26), 97 + (index % 26));
+    insert({ payee: `Shop ${letters}` });
+  }
+  return finish(raw);
+}
+
+/** Where each AI provider is called. */
+const AI_HOSTS = { groq: 'https://api.groq.com/**', gemini: 'https://generativelanguage.googleapis.com/**' } as const;
+type AiHost = keyof typeof AI_HOSTS;
+
+interface AiRow { id: number; type: string; note?: string; payee?: string }
+interface AiReply { status: number; json: unknown }
+
+const AI_DAILY_LIMIT: Record<AiHost, AiReply> = {
+  groq: { status: 429, json: { error: { message: 'Rate limit reached on tokens per day (TPD): Limit 200000', code: 'rate_limit_exceeded' } } },
+  gemini: { status: 429, json: [{ error: { code: 429, status: 'RESOURCE_EXHAUSTED', details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } }] },
+};
+
+/** What the fake AI saw, for tests that check who was called and what was sent. */
+export interface FakeAi {
+  readonly requests: { host: AiHost; authorization: string; body: string; rows: AiRow[] }[];
+}
+
+/** Fake Groq and Gemini. Every row is answered with "Food & Dining / Tea" until the daily limit is reached. */
+export async function mockAi(page: Page, { dailyLimitAfter = Infinity }: { dailyLimitAfter?: number } = {}): Promise<FakeAi> {
+  const requests: FakeAi['requests'] = [];
+  for (const host of Object.keys(AI_HOSTS) as AiHost[]) {
+    await page.route(AI_HOSTS[host], async (route) => {
+      const body = route.request().postData() ?? '';
+      const rows: AiRow[] = JSON.parse(JSON.parse(body).messages[1].content).rows;
+      requests.push({ host, authorization: route.request().headers().authorization ?? '', body, rows });
+      if (requests.length > dailyLimitAfter) return route.fulfill(AI_DAILY_LIMIT[host]);
+      const answers = rows.map(({ id }) => ({ id, category: 'Food & Dining', subcategory: 'Tea' }));
+      return route.fulfill({ json: { choices: [{ message: { content: JSON.stringify({ answers }) } }], usage: { total_tokens: 500 } } });
+    });
+  }
+  return { requests };
+}

@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import initSqlJs, { type Database as SqlJsDatabase } from 'sql.js';
 import { drizzle } from 'drizzle-orm/sql-js';
 import * as schema from '@finance-tracker/core/db/schema';
@@ -8,7 +8,7 @@ import { migrateSchema } from '@finance-tracker/core/db/migrations';
 /** A real in-memory database built the same way the web app builds one. */
 export async function createDatabase(): Promise<{ raw: SqlJsDatabase; db: FinanceDatabase }> {
   const SQL = await initSqlJs({
-    locateFile: (file) => resolve(process.cwd(), '..', 'node_modules', 'sql.js', 'dist', file),
+    locateFile: (file) => fileURLToPath(new URL(`../../node_modules/sql.js/dist/${file}`, import.meta.url)),
     useOldExtensionFunctions: false,
   });
   const created = new SQL.Database();
