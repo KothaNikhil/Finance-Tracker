@@ -291,7 +291,7 @@ export default function ImportScreen() {
           `processPending: read ${bytes.length} bytes (magic ${bytes[0]},${bytes[1]},${bytes[2]},${bytes[3]})`,
         );
 
-        // Credit-card statements are PDFs; bank/Paytm statements are xlsx/xls (CFB when locked).
+        // Credit-card statements are PDFs; the rest are xlsx/xls (CFB when locked) or csv.
         if (isPdfBytes(bytes)) {
           const encrypted = isEncryptedPdf(bytes);
           ilog(`processPending: PDF detected, encrypted=${encrypted}`);
@@ -337,6 +337,8 @@ export default function ImportScreen() {
         type: [
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
           'application/vnd.ms-excel', // .xls (older banks, e.g. Axis, export this)
+          'text/csv', // PhonePe
+          'text/comma-separated-values', // .csv, as some Android file apps report it
           'application/pdf', // credit-card statements
           'application/octet-stream',
         ],
@@ -598,7 +600,7 @@ export default function ImportScreen() {
           Choose a statement
         </ThemedText>
         <ThemedText type="caption" themeColor="textSecondary" style={styles.centerText}>
-          Import .xlsx, .xls, or .pdf from your device.
+          Import .xlsx, .xls, .csv, or .pdf from your device.
         </ThemedText>
         <Button
           label="Choose file"

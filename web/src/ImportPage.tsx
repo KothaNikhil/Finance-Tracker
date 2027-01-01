@@ -90,7 +90,7 @@ interface PickerState {
 type DetailTarget = { kind: 'saved'; txnId: number; key: string } | { kind: 'preview'; key: string };
 
 const PAGE_SIZE = 100;
-const UNSUPPORTED_COPY = 'Not a supported statement. Export it from your bank as .xlsx and drop it again.';
+const UNSUPPORTED_COPY = 'Not a supported statement. Export it from your bank as .xlsx, or from PhonePe as .csv, and drop it again.';
 const activityFields = {
   direction: transactions.direction,
   source: transactions.source,
@@ -672,7 +672,7 @@ export function ImportPage() {
           type="file"
           multiple
           hidden
-          accept=".xlsx,.xls,.pdf"
+          accept=".xlsx,.xls,.csv,.pdf"
           aria-label="Choose statement files"
           onChange={(event) => { if (event.target.files) addFiles(event.target.files); event.target.value = ''; }}
         />
@@ -715,7 +715,7 @@ export function ImportPage() {
           >
             <span className="drop__icon"><Icon name="upload_file" /></span>
             <span className="t-heading">{dragging && dragCount ? `Drop ${dragCount} file${dragCount === 1 ? '' : 's'} to import` : 'Drop statements here'}</span>
-            <span className="t-small muted">or <span className="t-link">choose files</span> · .xlsx, .xls and password-protected PDF</span>
+            <span className="t-small muted">or <span className="t-link">choose files</span> · .xlsx, .xls, .csv and password-protected PDF</span>
           </div>
 
           <div className="card card--lg">
