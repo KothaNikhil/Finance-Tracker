@@ -156,8 +156,9 @@ export async function createCardActivityDatabase(): Promise<Uint8Array> {
   insert({ name: 'Ordinary income', date: '2026-11-01', paise: 90000, direction: 'in' });
   insert({ name: 'Money borrowed', date: '2026-11-01', paise: 30000, direction: 'in', role: 'borrowed' });
   insert({ name: 'Loan payment with interest', date: '2026-11-01', paise: 410000, direction: 'out', role: 'repaid_by_me' });
+  raw.run("INSERT INTO people (id, name) VALUES (1, 'Asha')");
   raw.run(`INSERT INTO loans (id, name, person_id, kind, created_at, updated_at)
-    VALUES (1, 'Test loan', (SELECT MIN(id) FROM people), 'borrowed', ?, ?)`, [createdAt, createdAt]);
+    VALUES (1, 'Test loan', 1, 'borrowed', ?, ?)`, [createdAt, createdAt]);
   const loanPayment = scalar(raw, 'SELECT id FROM transactions WHERE dedupe_key = ?', ['Loan payment with interest']);
   raw.run(`INSERT INTO loan_allocations (txn_id, loan_id, part, paise, created_at)
     VALUES (?, 1, 'repayment', 400000, ?), (?, 1, 'interest', 10000, ?)`, [loanPayment, createdAt, loanPayment, createdAt]);

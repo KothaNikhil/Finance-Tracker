@@ -60,6 +60,9 @@ npm workspaces: `packages/*`, `mobile`, `web`.
   both apps. Phone restore and Drive save also refuse a newer file (`assertSupportedSchemaVersion`,
   `sqliteFileSchemaVersion`). Phone builds older than this guard drop new columns, so update every
   phone before the website writes a newer schema (`docs/BUILD.md`).
+- Default categories and payment modes live in `core/db/seed.ts`. They are added only when a file has
+  no categories: a new file, or after "Delete all data". People start empty. Changing the defaults
+  never changes an existing list. `categorize/rules.ts` uses these names, so rename in both places.
 - Never commit real statements. `Refernce sample data/` (spelled that way) is ignored by git.
 - Card bill payments are ordinary self-transfers with an optional card destination, never a new
   statement link. `import/card-payments.ts` projects the same classification in preview and save

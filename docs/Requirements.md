@@ -135,6 +135,8 @@ Funds, Medicine & Health, Recharge, Shopping, Travel, Personal Care, Rent & Util
 Charges, CashBack, Entertainment, Trip, Money Lent, Stationary, Credit Card Payment,
 Services, Fitness, Essentials, Exchange, Others.
 
+This was the first list. The current defaults are in `packages/core/src/db/seed.ts`.
+
 ### How categories and sub-categories work (nested)
 
 **Every category has its own list of sub-categories.** The sub-categories belong *under*
