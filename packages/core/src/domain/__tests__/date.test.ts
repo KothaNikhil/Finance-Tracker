@@ -1,4 +1,4 @@
-import { parsePaytmDate, normalizeTime, daysInMonth } from '../date';
+import { parsePaytmDate, parseMonthNameDate, parseTwelveHourTime, normalizeTime, daysInMonth } from '../date';
 
 describe('parsePaytmDate', () => {
   it('parses Indian DD/MM/YYYY into ISO date-only', () => {
@@ -24,6 +24,34 @@ describe('parsePaytmDate', () => {
     expect(() => parsePaytmDate('31/02/2026')).toThrow(); // Feb has no 31st
     expect(() => parsePaytmDate('00/05/2026')).toThrow();
     expect(() => parsePaytmDate('13/13/2026')).toThrow();
+  });
+});
+
+describe('parseMonthNameDate', () => {
+  it('reads MMM DD, YYYY', () => {
+    expect(parseMonthNameDate('Oct 31, 2026')).toBe('2026-10-31');
+    expect(parseMonthNameDate('Feb 1, 2026')).toBe('2026-02-01');
+  });
+
+  it('rejects wrong formats and impossible dates', () => {
+    expect(() => parseMonthNameDate('31 Oct, 2026')).toThrow();
+    expect(() => parseMonthNameDate('Foo 10, 2026')).toThrow();
+    expect(() => parseMonthNameDate('Feb 30, 2026')).toThrow();
+  });
+});
+
+describe('parseTwelveHourTime', () => {
+  it('converts to a 24-hour time, including noon and midnight', () => {
+    expect(parseTwelveHourTime('09:05 am')).toBe('09:05:00');
+    expect(parseTwelveHourTime('09:05 PM')).toBe('21:05:00');
+    expect(parseTwelveHourTime('12:10 am')).toBe('00:10:00');
+    expect(parseTwelveHourTime('12:10 pm')).toBe('12:10:00');
+    expect(parseTwelveHourTime('')).toBeNull();
+  });
+
+  it('rejects invalid times', () => {
+    expect(() => parseTwelveHourTime('13:00 pm')).toThrow();
+    expect(() => parseTwelveHourTime('21:05')).toThrow();
   });
 });
 

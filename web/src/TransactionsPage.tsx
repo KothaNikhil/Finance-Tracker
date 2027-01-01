@@ -156,6 +156,7 @@ function periodLabel(from: string, to: string): string {
 }
 function sourceLabel(source: string): string {
   if (source === 'paytm') return 'Paytm UPI statement';
+  if (source === 'phonepe') return 'PhonePe UPI statement';
   if (source === 'manual') return 'Added by hand';
   return `${source.charAt(0).toUpperCase()}${source.slice(1)} statement`;
 }

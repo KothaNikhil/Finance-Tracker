@@ -40,7 +40,25 @@ export function parseXlsxBase64(base64: string): SheetLike[] {
   return workbookToSheets(XLSX.read(base64, { type: 'base64' }));
 }
 
-/** Parse raw .xlsx bytes into sheets (used in the app after reading the picked file). */
+const TEXT_SNIFF_BYTES = 1024;
+const UTF8_CODEPAGE = 65001;
+const TAB = 0x09;
+const LINE_FEED = 0x0a;
+const CARRIAGE_RETURN = 0x0d;
+const FIRST_PRINTABLE = 0x20;
+const LESS_THAN = 0x3c;
+
+/** True for plain text such as CSV. Workbooks hold control bytes; HTML saved as .xls starts with "<". */
+function isDelimitedText(bytes: Uint8Array): boolean {
+  const head = bytes.subarray(0, TEXT_SNIFF_BYTES);
+  return head.length > 0 && head[0] !== LESS_THAN && head.every(
+    (byte) => byte >= FIRST_PRINTABLE || byte === TAB || byte === LINE_FEED || byte === CARRIAGE_RETURN,
+  );
+}
+
+/** Parse raw .xlsx, .xls or .csv bytes into sheets (used in the app after reading the picked file). */
 export function parseXlsxBytes(bytes: Uint8Array): SheetLike[] {
-  return workbookToSheets(XLSX.read(bytes, { type: 'array' }));
+  // Without `raw`, SheetJS guesses types in a CSV and rewrites "Oct 31, 2026" as "10/31/26".
+  const textOptions = isDelimitedText(bytes) ? { raw: true, codepage: UTF8_CODEPAGE } : {};
+  return workbookToSheets(XLSX.read(bytes, { type: 'array', ...textOptions }));
 }

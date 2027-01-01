@@ -4,6 +4,7 @@ export * from './pipeline';
 export * from './xlsx';
 export * from './formats';
 export { paytmAdapter } from './adapters/paytm';
+export { phonepeAdapter } from './adapters/phonepe';
 export { axisAdapter } from './adapters/axis';
 export { kvbAdapter } from './adapters/kvb';
 export { sbiAdapter } from './adapters/sbi';

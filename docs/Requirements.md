@@ -135,6 +135,8 @@ Funds, Medicine & Health, Recharge, Shopping, Travel, Personal Care, Rent & Util
 Charges, CashBack, Entertainment, Trip, Money Lent, Stationary, Credit Card Payment,
 Services, Fitness, Essentials, Exchange, Others.
 
+This was the first list. The current defaults are in `packages/core/src/db/seed.ts`.
+
 ### How categories and sub-categories work (nested)
 
 **Every category has its own list of sub-categories.** The sub-categories belong *under*
@@ -259,8 +261,8 @@ The app should be built so these can be added later without a rebuild:
 
 1. **Bank statements** — import my bank statement so the app can track my **income** too
    (salary, interest), not just spending.
-2. **Other payment apps** — import transactions from **PhonePe, Google Pay**, and others,
-   the same way I import Paytm.
+2. **Other payment apps** — import transactions from **Google Pay** and others, the same way I
+   import Paytm. (PhonePe `.csv` import is done.)
 3. **Credit card statements** — read my credit card statement to track card spends and
    bills automatically.
 4. **Money Lent tracker (informal loans):** money I lend to people with no interest. Track
@@ -272,7 +274,7 @@ The app should be built so these can be added later without a rebuild:
    loan. (From my current Excel.)
 
 Because different sources have different file formats, the import feature should be built
-in a **flexible way** so adding a new source (PhonePe, a bank, a card) is easy.
+in a **flexible way** so adding a new source (Google Pay, a bank, a card) is easy.
 
 ---
 
@@ -374,5 +376,5 @@ The first working version should let me:
 - [ ] Store and back up everything in my Google Drive.
 - [ ] Track investments, EMIs, and credit-card spends.
 
-Future versions add bank statements (income), PhonePe/GPay import, credit-card statement
+Future versions add bank statements (income), GPay import, credit-card statement
 reading, and the two lending trackers (Money Lent + Yearly Loan Tracker).

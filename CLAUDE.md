@@ -61,6 +61,9 @@ npm workspaces: `packages/*`, `mobile`, `web`.
   both apps. Phone restore and Drive save also refuse a newer file (`assertSupportedSchemaVersion`,
   `sqliteFileSchemaVersion`). Phone builds older than this guard drop new columns, so update every
   phone before the website writes a newer schema (`docs/BUILD.md`).
+- Default categories and payment modes live in `core/db/seed.ts`. They are added only when a file has
+  no categories: a new file, or after "Delete all data". People start empty. Changing the defaults
+  never changes an existing list. `categorize/rules.ts` uses these names, so rename in both places.
 - Never commit real statements. `Refernce sample data/` (spelled that way) is ignored by git.
 - Card bill payments are ordinary self-transfers with an optional card destination, never a new
   statement link. `import/card-payments.ts` projects the same classification in preview and save
@@ -79,6 +82,12 @@ npm workspaces: `packages/*`, `mobile`, `web`.
   earlier row, and a statement with no readable card name groups with the only named card that has
   its last four digits.
 - A card view export (`cardView`) has Spent, Received (card credits) and Net spent, like Activity.
+
+**Statement files**
+- CSV files go through `parseXlsxBytes` too. It keeps every CSV cell as text, so adapters see dates
+ and UTR numbers exactly as printed. Do not read a CSV with plain `XLSX.read`.
+- UPI rows match across Paytm, PhonePe and bank files by UTR (`sourceRef`). The first file imported
+ owns the row. PhonePe gives only the last 4 digits, so its account name is `Account ••1234`.
 
 **View only (edit lock)**
 - One device edits at a time. Others are view only.

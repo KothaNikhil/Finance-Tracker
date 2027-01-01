@@ -39,6 +39,9 @@ export function parsePaytmDate(dateStr: string, timeStr?: string | null): Parsed
 // Axis: "19-02-2026" (DD-MM-YYYY). KVB: "01-MAR-2026 16:36:46" (DD-MMM-YYYY, optional time).
 const DMY_DASH = /^(\d{1,2})-(\d{1,2})-(\d{4})$/;
 const D_MON_Y = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?$/;
+// PhonePe: "Oct 31, 2026" and "09:05 pm".
+const MON_D_Y = /^([A-Za-z]{3}) (\d{1,2}), (\d{4})$/;
+const HM_AMPM = /^(\d{1,2}):(\d{2})\s*([ap])m$/i;
 const MONTHS: Record<string, number> = {
   jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
 };
@@ -73,6 +76,27 @@ export function parseTextMonthDateTime(dateStr: string): ParsedDateTime {
   const month = MONTHS[m[2].toLowerCase()];
   if (!month) throw new Error(`Invalid month name in date: "${dateStr}"`);
   return { isoDate: buildDate(parseInt(m[1], 10), month, parseInt(m[3], 10), s), time: normalizeTime(m[4] ?? null) };
+}
+
+/** Parse a `MMM DD, YYYY` date (e.g. PhonePe) into a `YYYY-MM-DD` ISO string. */
+export function parseMonthNameDate(dateStr: string): string {
+  const s = String(dateStr).trim();
+  const m = MON_D_Y.exec(s);
+  if (!m) throw new Error(`Invalid date (expected MMM DD, YYYY): "${dateStr}"`);
+  const month = MONTHS[m[1].toLowerCase()];
+  if (!month) throw new Error(`Invalid month name in date: "${dateStr}"`);
+  return buildDate(parseInt(m[2], 10), month, parseInt(m[3], 10), s);
+}
+
+/** Parse a `hh:mm am/pm` time into `HH:MM:SS`; returns null for empty input. */
+export function parseTwelveHourTime(timeStr: string): string | null {
+  const t = String(timeStr).trim();
+  if (t === '') return null;
+  const m = HM_AMPM.exec(t);
+  const hour = m ? parseInt(m[1], 10) : 0;
+  if (!m || hour < 1 || hour > 12) throw new Error(`Invalid time (expected hh:mm am/pm): "${timeStr}"`);
+  const isPm = m[3].toLowerCase() === 'p';
+  return normalizeTime(`${(hour % 12) + (isPm ? 12 : 0)}:${m[2]}`);
 }
 
 /** Normalize a `HH:MM[:SS]` time string; returns null for empty/missing input. */

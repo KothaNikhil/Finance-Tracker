@@ -64,7 +64,7 @@ const KIND_LABEL: Record<string, string> = {
 const SOURCE_LABEL: Record<string, string> = {
   paytm: 'Paytm UPI statement',
   manual: 'Added manually',
-  phonepe: 'PhonePe',
+  phonepe: 'PhonePe UPI statement',
   gpay: 'Google Pay',
   bank: 'Bank statement',
   cc: 'Credit-card statement',
