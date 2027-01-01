@@ -51,6 +51,7 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 - CI (`ci.yml`) runs typecheck, lint, all tests and the web build on every PR and push to `main`.
 - Do not run `npm run reset-project` in `mobile/`. It is Expo template code that moves the app away.
 - Add packages with npm 11 (`npx -y npm@11 install ...`). npm 10 drops `libc` lines from the lockfile.
+  If it rewrites thousands of lockfile lines, keep only the new package's entry and check it with `npm ci`.
 
 ## Rules that are easy to break
 
@@ -112,6 +113,14 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 - "Accept all" (`acceptAllReviews`) leaves rows that are missing a category in review, on both apps.
 - Suggestions are saved with `saveAiSuggestions` as "Needs review" and teach no rule until accepted.
 - Choices on money-in rows are learned as `in_*` rules, for money in only (`mobile/CLAUDE.md`).
+- Settings logic is shared in `settings.ts`, and run wording in `summary.ts`. Each app only adds storage:
+  `web/src/ai-settings.ts` (browser) and `mobile/src/services/ai-settings.ts` (phone secure storage).
+- Sign-out deletes the keys. On the phone this is in `use-auth.tsx`, on the `SIGNED_OUT` event only,
+  because a session can also be missing when the phone is offline.
+- Phone: in `suggest-categories-sheet.tsx`, take `getDb` from `@/core/db/runtime`, not from
+  `services/db/database`. `saveAiSuggestions` compares the two handles and refuses a different one.
+- `mobile/plugins/with-key-backup-rules.js` keeps the keys out of Android's own backup. Do not turn on
+  `configureAndroidBackup` instead: it would also drop the app's database from that backup.
 - Never call a real provider from a test. Use the fake `fetch` in core, or `mockAi` in e2e tests.
 
 **Website storage**

@@ -46,6 +46,8 @@ export interface BottomSheetProps {
   children: ReactNode;
   /** Fixed height as a fraction of the screen (e.g. 0.85). Omit for content height capped at 90%. */
   heightFraction?: number;
+  /** False while closing by accident would interrupt work. The body must then offer its own button. */
+  dismissible?: boolean;
   /** @deprecated The sheet now always provides its own gesture root; this is ignored. */
   gestureRoot?: boolean;
   /** Optional style overrides for the sheet container. */
@@ -60,6 +62,7 @@ export function BottomSheet({
   onClose,
   children,
   heightFraction,
+  dismissible = true,
   sheetStyle,
 }: BottomSheetProps) {
   const theme = useTheme();
@@ -91,6 +94,7 @@ export function BottomSheet({
 
   // Drag-to-dismiss lives ONLY on the grabber area, so it never fights the body's scrolling.
   const pan = Gesture.Pan()
+    .enabled(dismissible)
     .onUpdate((e) => {
       'worklet';
       if (e.translationY > 0) translateY.value = e.translationY;
@@ -122,7 +126,7 @@ export function BottomSheet({
       animationType={reducedMotion ? 'none' : 'slide'}
       transparent
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={dismissible ? onClose : undefined}
       onShow={reset}
     >
       <GestureHandlerRootView style={styles.grow}>
@@ -136,6 +140,7 @@ export function BottomSheet({
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={onClose}
+            disabled={!dismissible}
             accessibilityRole="button"
             accessibilityLabel="Close sheet"
           />

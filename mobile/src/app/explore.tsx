@@ -3,6 +3,7 @@
  * rows still used by transactions are archived by the repository instead of being dropped.
  */
 
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -16,6 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AiSettingsPanel } from '@/components/ai-settings-panel';
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { ConfirmDeleteModal } from '@/components/confirm-delete-modal';
@@ -38,6 +40,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useBusyAction } from '@/hooks/use-busy-action';
 import { useCategoryIndex, useLists } from '@/hooks/use-reference-data';
 import { useThemePreference, type ThemeMode } from '@/hooks/use-theme-preference';
+import { AI_SUPPORTED } from '@/services/ai-settings';
 import { signOut } from '@/services/auth/auth';
 import { restoreFromPickedFile, saveBackupToFolder, shareBackup } from '@/services/backup';
 import { isReadOnly } from '@/core/db/runtime';
@@ -67,7 +70,9 @@ import {
 import { getDb } from '@/services/db/database';
 import { txnCountQuery } from '@/services/db/queries/transactions';
 
-type SettingsPanel = 'categories' | 'payment-modes' | 'people' | 'appearance' | 'backup' | 'account';
+type SettingsPanel = 'categories' | 'payment-modes' | 'people' | 'appearance' | 'ai' | 'backup' | 'account';
+
+const AI_PANEL = 'ai' satisfies SettingsPanel;
 
 // Subtitles are single-line by design; keep each short enough to read whole on a phone.
 const PANEL_COPY: Record<SettingsPanel, { title: string; subtitle: string }> = {
@@ -86,6 +91,10 @@ const PANEL_COPY: Record<SettingsPanel, { title: string; subtitle: string }> = {
   appearance: {
     title: 'Appearance',
     subtitle: 'Light, dark, or follow your phone’s system setting.',
+  },
+  ai: {
+    title: 'AI suggestions',
+    subtitle: 'Optional. Runs only when you ask in Activity.',
   },
   backup: {
     title: 'Backup & restore',
@@ -108,6 +117,13 @@ const ACTION_ICONS = {
 export default function SettingsScreen() {
   const [activePanel, setActivePanel] = useState<SettingsPanel | null>(null);
   const [openCategoryId, setOpenCategoryId] = useState<number | null>(null);
+  // Activity links straight to the AI panel. `t` is different on every tap, so each link opens once.
+  const params = useLocalSearchParams<{ panel?: string; t?: string }>();
+  const [openedLink, setOpenedLink] = useState<string | null>(null);
+  if (params.panel === AI_PANEL && params.t && params.t !== openedLink) {
+    setOpenedLink(params.t);
+    setActivePanel(AI_PANEL);
+  }
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [deleteCount, setDeleteCount] = useState(0);
 
@@ -208,6 +224,7 @@ export default function SettingsScreen() {
                 onOpenPaymentModes={() => setActivePanel('payment-modes')}
                 onOpenPeople={() => setActivePanel('people')}
                 onOpenAppearance={() => setActivePanel('appearance')}
+                onOpenAi={AI_SUPPORTED ? () => setActivePanel(AI_PANEL) : undefined}
                 onOpenBackup={() => setActivePanel('backup')}
                 onOpenAccount={
                   accountEmail
@@ -274,6 +291,7 @@ export default function SettingsScreen() {
                 {activePanel === 'appearance' ? (
                   <AppearanceSettings mode={mode} onChange={setMode} />
                 ) : null}
+                {activePanel === AI_PANEL ? <AiSettingsPanel /> : null}
                 {activePanel === 'backup' ? <BackupSettings driveEnabled={driveEnabled} /> : null}
                 {activePanel === 'account' && accountEmail ? (
                   <AccountSettings email={accountEmail} driveEnabled={driveEnabled} />

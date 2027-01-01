@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AiError, AiStoppedError, estimateWaitMs, prepareQuestions, runSuggestions,
+  AiError, AiStoppedError, aiRecipient, countRows, describeRun, estimateWaitMs, plural, prepareQuestions, runSuggestions,
   type AiProgress, type AiQuestion, type AiRunResult,
 } from '@finance-tracker/core/ai/index';
 import { getAiCandidates, getCategoryIndex, saveAiSuggestions } from '@finance-tracker/core/db/repository';
@@ -16,9 +16,6 @@ import './SuggestCategoriesDialog.css';
 const MS_PER_MINUTE = 60_000;
 
 type Phase = { step: 'preview' } | { step: 'running'; progress: AiProgress } | { step: 'done'; result: AiRunResult };
-
-const plural = (count: number, one: string, many = `${one}s`) => `${fmtCount(count)} ${count === 1 ? one : many}`;
-const countRows = (questions: readonly AiQuestion[]) => questions.reduce((sum, question) => sum + question.rows.length, 0);
 
 /** A tick box whose whole line can be pressed. Its visible text is its name. */
 function TickRow({ on, onToggle, className = '', children }: { on: boolean; onToggle: () => void; className?: string; children: ReactNode }) {
@@ -96,7 +93,7 @@ export function SuggestCategoriesDialog({ onClose, onReview }: { onClose: () => 
             {phase.step === 'preview' && <span className="t-small muted">
               {questions.length === 0
                 ? 'For transactions your rules could not sort.'
-                : <>This will be sent to <b>{provider.id === 'gemini' ? 'Gemini free (Google)' : provider.name}</b>, with your category names. Amounts, dates and accounts are not sent.</>}
+                : <>This will be sent to <b>{aiRecipient(provider)}</b>, with your category names. Amounts, dates and accounts are not sent.</>}
             </span>}
           </div>
         </div>
@@ -174,25 +171,18 @@ export function SuggestCategoriesDialog({ onClose, onReview }: { onClose: () => 
 
 function RunSummary({ result, notSent }: { result: AiRunResult; notSent: number }) {
   const { error } = result;
-  const stopped = error instanceof AiStoppedError;
-  const lines = [
-    [result.suggested, 'got a suggestion. Check them under Needs review.'],
-    [result.unsure, 'left alone, because the AI was not sure.'],
-    [result.changed, 'left alone, because they changed meanwhile.'],
-    [result.notReached, 'not reached. You can run this again later.'],
-    [notSent, 'not sent.'],
-  ] as const;
+  const { heading, lines } = describeRun(result, notSent);
   return (
     <>
-      {error && !stopped && (
+      {error && !(error instanceof AiStoppedError) && (
         <div className="banner banner--wrap banner--danger" role="alert"><Icon name="error" />
           <div className="banner__copy t-small">{error.message}</div>
           {error instanceof AiError && <Link className="banner__action" to="/settings?section=ai">Open settings</Link>}
         </div>
       )}
       <div className="col gap-1 t-small" role="status">
-        <b>{stopped ? 'Stopped.' : error ? 'Finished suggestions are kept.' : 'Done.'}</b>
-        {lines.filter(([count]) => count > 0).map(([count, text]) => <span key={text}>{plural(count, 'transaction')} {text}</span>)}
+        <b>{heading}</b>
+        {lines.map((line) => <span key={line}>{line}</span>)}
       </div>
     </>
   );

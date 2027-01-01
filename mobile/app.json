@@ -57,7 +57,15 @@
         {
           "faceIDPermission": "Unlock Finance Tracker with Face ID."
         }
-      ]
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false,
+          "faceIDPermission": "Unlock Finance Tracker with Face ID."
+        }
+      ],
+      "./plugins/with-key-backup-rules"
     ],
     "experiments": {
       "typedRoutes": true,

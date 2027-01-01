@@ -45,6 +45,7 @@ function makeProps(overrides: Partial<SettingsLandingProps> = {}): SettingsLandi
     onOpenPaymentModes: jest.fn(),
     onOpenPeople: jest.fn(),
     onOpenAppearance: jest.fn(),
+    onOpenAi: jest.fn(),
     onOpenBackup: jest.fn(),
     onOpenAccount: jest.fn(),
     onDeleteAll: jest.fn(),
@@ -68,6 +69,7 @@ describe('SettingsLanding', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Payment modes, 6' }));
     await fireEvent.press(screen.getByRole('button', { name: 'People & groups, 3' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Appearance, System' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'AI suggestions, Optional' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Backup & restore, Drive + local file' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Account, Google' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Delete all data' }));
@@ -76,6 +78,7 @@ describe('SettingsLanding', () => {
     expect(props.onOpenPaymentModes).toHaveBeenCalledTimes(1);
     expect(props.onOpenPeople).toHaveBeenCalledTimes(1);
     expect(props.onOpenAppearance).toHaveBeenCalledTimes(1);
+    expect(props.onOpenAi).toHaveBeenCalledTimes(1);
     expect(props.onOpenBackup).toHaveBeenCalledTimes(1);
     expect(props.onOpenAccount).toHaveBeenCalledTimes(1);
     expect(props.onDeleteAll).toHaveBeenCalledTimes(1);

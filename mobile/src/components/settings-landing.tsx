@@ -17,6 +17,7 @@ const ICONS = {
   paymentModes: { ios: 'creditcard', android: 'credit_card', web: 'credit_card' },
   people: { ios: 'person.2', android: 'group', web: 'group' },
   appearance: { ios: 'moon', android: 'dark_mode', web: 'dark_mode' },
+  ai: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
   appLock: { ios: 'lock', android: 'lock', web: 'lock' },
   currency: { ios: 'indianrupeesign.circle', android: 'currency_rupee', web: 'currency_rupee' },
   backup: { ios: 'arrow.up.doc', android: 'backup', web: 'backup' },
@@ -117,6 +118,8 @@ export interface SettingsLandingProps {
   onOpenPaymentModes: () => void;
   onOpenPeople: () => void;
   onOpenAppearance: () => void;
+  /** Omitted where the phone's secure storage is missing (the browser preview). */
+  onOpenAi?: () => void;
   onOpenBackup: () => void;
   onOpenAccount?: () => void;
   onDeleteAll: () => void;
@@ -134,6 +137,7 @@ export function SettingsLanding({
   onOpenPaymentModes,
   onOpenPeople,
   onOpenAppearance,
+  onOpenAi,
   onOpenBackup,
   onOpenAccount,
   onDeleteAll,
@@ -215,6 +219,18 @@ export function SettingsLanding({
             onPress: onOpenAppearance,
             accessibilityHint: 'Choose System, Light, or Dark appearance',
           },
+          ...(onOpenAi
+            ? [
+                {
+                  id: 'ai',
+                  title: 'AI suggestions',
+                  icon: ICONS.ai,
+                  value: 'Optional',
+                  onPress: onOpenAi,
+                  accessibilityHint: 'Choose a provider and add your own key',
+                } satisfies SettingsRowDefinition,
+              ]
+            : []),
           {
             id: 'app-lock',
             title: 'App lock',

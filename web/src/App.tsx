@@ -172,7 +172,7 @@ function App() {
       if (!active) return;
       if (error) setMessage(error.message);
       // Signed out while this tab was closed. A failed check (no internet) keeps the keys.
-      else if (!data.session) clearAiSecrets();
+      else if (!data.session) void clearAiSecrets();
       sessionUserIdRef.current = data.session?.user.id ?? null;
       setSession(data.session);
       if (!data.session) setGate('signin');
@@ -191,7 +191,7 @@ function App() {
         return;
       }
       if (sessionUserIdRef.current !== nextUserId) {
-        if (sessionUserIdRef.current !== null) clearAiSecrets();
+        if (sessionUserIdRef.current !== null) void clearAiSecrets();
         void revokeDriveAccessToken(driveTokenRef.current);
         resetDriveState();
       }
@@ -208,7 +208,7 @@ function App() {
   useEffect(() => {
     finishSignOutElsewhereRef.current = () => {
       void revokeDriveAccessToken(driveTokenRef.current);
-      clearAiSecrets();
+      void clearAiSecrets();
       resetDriveState();
       sessionUserIdRef.current = null;
       setSession(null);
@@ -778,7 +778,7 @@ function App() {
       await revokeDriveAccessToken(driveTokenRef.current);
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
-      clearAiSecrets();
+      void clearAiSecrets();
       resetDriveState();
       setGate('signin');
     } catch (error) {

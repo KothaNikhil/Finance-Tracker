@@ -30,6 +30,7 @@ import { ReportsFilters } from '@/components/reports-filters';
 import { ScreenHeader } from '@/components/screen-header';
 import { SegmentedControl } from '@/components/segmented-control';
 import { Skeleton } from '@/components/skeleton';
+import { SuggestCategoriesSheet } from '@/components/suggest-categories-sheet';
 import { TextField } from '@/components/text-field';
 import { TextInputModal } from '@/components/text-input-modal';
 import { ThemedText } from '@/components/themed-text';
@@ -53,6 +54,8 @@ import { useTransactionDetail } from '@/hooks/use-transaction-detail';
 import { useCategoryIndex, useLists } from '@/hooks/use-reference-data';
 import { useDimensions, usePeriodTotals, useReportsBreakdowns, useSummary } from '@/hooks/use-analytics';
 import { useTransactionCount, useTransactionList } from '@/hooks/use-transactions';
+import { AI_SUPPORTED } from '@/services/ai-settings';
+import { useViewOnly } from '@/services/drive/edit-session';
 import { saveFilteredToFolder, shareFilteredToExcel } from '@/services/export';
 
 const TOP_MERCHANTS = 12;
@@ -186,6 +189,18 @@ export default function ActivityScreen() {
 
   const [filtersOpen, setFiltersOpen] = useState(false);
 
+  const viewOnly = useViewOnly();
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const reviewSuggestions = () => {
+    setSuggestOpen(false);
+    clearAll();
+    setFilter({ needsReview: true });
+  };
+  const openAiSettings = () => {
+    setSuggestOpen(false);
+    router.navigate({ pathname: '/explore', params: { panel: 'ai', t: String(Date.now()) } });
+  };
+
   // Server-side: paged list + total + summary + breakdowns for the active filter.
   const {
     rows: filtered,
@@ -309,15 +324,27 @@ export default function ActivityScreen() {
         />
       ) : null}
 
-      <Button
-        label={showBreakdowns ? 'Hide breakdowns' : 'Show breakdowns'}
-        icon={{ ios: 'chart.bar.xaxis', android: 'bar_chart', web: 'bar_chart' }}
-        variant="ghost"
-        size="small"
-        onPress={() => setShowBreakdowns((visible) => !visible)}
-        accessibilityHint="Shows merchant, account, person, and refund totals"
-        style={styles.breakdownToggle}
-      />
+      <View style={styles.headerActions}>
+        <Button
+          label={showBreakdowns ? 'Hide breakdowns' : 'Show breakdowns'}
+          icon={{ ios: 'chart.bar.xaxis', android: 'bar_chart', web: 'bar_chart' }}
+          variant="ghost"
+          size="small"
+          onPress={() => setShowBreakdowns((visible) => !visible)}
+          accessibilityHint="Shows merchant, account, person, and refund totals"
+        />
+        {AI_SUPPORTED ? (
+          <Button
+            label="Suggest categories"
+            icon={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }}
+            variant="ghost"
+            size="small"
+            onPress={() => setSuggestOpen(true)}
+            disabled={viewOnly}
+            accessibilityHint="Shows what would be sent to your AI provider first"
+          />
+        ) : null}
+      </View>
 
       {showBreakdowns ? (
         <View style={styles.breakdowns}>
@@ -468,6 +495,14 @@ export default function ActivityScreen() {
         onCancel={() => setRenameOpen(false)}
         onConfirm={doExport}
       />
+
+      {suggestOpen ? (
+        <SuggestCategoriesSheet
+          onClose={() => setSuggestOpen(false)}
+          onReview={reviewSuggestions}
+          onOpenSettings={openAiSettings}
+        />
+      ) : null}
     </ThemedView>
   );
 }
@@ -699,7 +734,7 @@ const styles = StyleSheet.create({
   },
   headerGroup: { gap: Spacing.two, marginBottom: Spacing.one },
   empty: { marginTop: Spacing.three },
-  breakdownToggle: { alignSelf: 'flex-start' },
+  headerActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: Spacing.one },
   breakdowns: { gap: Spacing.three },
   tabular: { fontVariant: ['tabular-nums'] },
   cashbackRow: {
