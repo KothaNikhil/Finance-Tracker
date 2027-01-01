@@ -38,6 +38,7 @@ export const SEED_CATEGORIES: SeedCategory[] = [
   { name: 'Gifts', emoji: '🎁', subcategories: [] },
   { name: 'Temple and pooja', emoji: '🛕', subcategories: [] },
   { name: 'Income', emoji: '💵', subcategories: ['Salary'] },
+  { name: 'Pets', emoji: '🐾', subcategories: ['Food', 'Vet', 'Grooming'] },
   { name: 'Others', emoji: '🔄', subcategories: ['Others'] },
 ];
 
