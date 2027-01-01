@@ -232,9 +232,9 @@ export function SuggestCategoriesSheet({ onClose, onReview, onOpenSettings }: Su
   );
 }
 
-/** A sleeping screen pauses the app, and with app lock on that ends the run. */
+/** A sleeping screen pauses the app, and with app lock on that ends the run. Best effort only. */
 function KeepScreenOn() {
-  useKeepAwake();
+  useKeepAwake(undefined, { suppressDeactivateWarnings: true });
   return null;
 }
 
