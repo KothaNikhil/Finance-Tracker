@@ -4,7 +4,7 @@
  * user's edits. Keeps SQL/Drizzle details in one place so screens stay simple.
  */
 
-import { and, desc, eq, inArray, isNull, notExists, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, not, notExists, or, sql } from 'drizzle-orm';
 
 import type { AiAnswer, AiCandidate } from '../ai';
 import {
@@ -1289,17 +1289,34 @@ export function acceptTransactionReview(txnId: number): void {
   if (row.categoryId != null) learnFromTxn(txnId, row.categoryId, row.subcategoryId);
 }
 
-/** Accept every auto-categorized guess still awaiting review; returns how many were cleared. */
-export function acceptAllReviews(): number {
-  const pending = getDb()
-    .select({ n: sql<number>`count(*)` })
-    .from(transactions)
-    .where(eq(transactions.needsReview, true))
-    .get();
+/** Rows with no category that should have one: not a self-transfer, loan entry or card-payment leg. */
+function isMissingCategory() {
+  return and(
+    isNull(transactions.categoryId),
+    inArray(transactions.direction, ['in', 'out']),
+    isNull(transactions.loanId),
+    isNull(transactions.transferRole),
+    notExists(getDb().select({ id: loanAllocations.id }).from(loanAllocations).where(eq(loanAllocations.txnId, transactions.id))),
+  )!;
+}
 
-  getDb().update(transactions).set({ needsReview: false, ...USER_DECIDED }).where(eq(transactions.needsReview, true)).run();
+export interface AcceptAllResult {
+  accepted: number;
+  /** Rows still in review, because there is no category to accept. */
+  left: number;
+}
+
+/** Accept every guess still awaiting review. Rows that are missing a category stay in review. */
+export function acceptAllReviews(): AcceptAllResult {
+  const db = getDb();
+  const inReview = eq(transactions.needsReview, true);
+  const countInReview = () => db.select({ n: sql<number>`count(*)` }).from(transactions).where(inReview).get()?.n ?? 0;
+
+  const before = countInReview();
+  db.update(transactions).set({ needsReview: false, ...USER_DECIDED }).where(and(inReview, not(isMissingCategory()))).run();
   touchDataUpdatedAt();
-  return pending?.n ?? 0;
+  const left = countInReview();
+  return { accepted: before - left, left };
 }
 
 /**
@@ -1319,16 +1336,7 @@ export function getAiCandidates(): AiCandidate[] {
       note: transactions.note,
     })
     .from(transactions)
-    .where(and(
-      isNull(transactions.categoryId),
-      isNull(transactions.loanId),
-      isNull(transactions.transferRole),
-      or(
-        eq(transactions.direction, 'in'),
-        and(eq(transactions.direction, 'out'), eq(transactions.needsReview, true)),
-      ),
-      notExists(getDb().select({ id: loanAllocations.id }).from(loanAllocations).where(eq(loanAllocations.txnId, transactions.id))),
-    ))
+    .where(and(isMissingCategory(), or(eq(transactions.direction, 'in'), eq(transactions.needsReview, true))))
     .orderBy(desc(transactions.isoDate), desc(transactions.id))
     .all() as AiCandidate[];
 }

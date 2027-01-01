@@ -109,6 +109,7 @@ npm workspaces: `packages/*`, `mobile`, `web`.
 - A new UPI app importer must be added to `UPI_APP_SOURCES` in `suggest.ts`, or the names of people who
   paid the user are sent.
 - `runSuggestions` itself checks the key and the Gemini "I understand" tick, not only the button.
+- "Accept all" (`acceptAllReviews`) leaves rows that are missing a category in review, on both apps.
 - Suggestions are saved with `saveAiSuggestions` as "Needs review" and teach no rule until accepted.
 - Choices on money-in rows are learned as `in_*` rules, for money in only (`mobile/CLAUDE.md`).
 - Never call a real provider from a test. Use the fake `fetch` in core, or `mockAi` in e2e tests.

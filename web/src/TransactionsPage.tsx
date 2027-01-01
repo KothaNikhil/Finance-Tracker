@@ -16,6 +16,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import {
   acceptAllReviews,
+  type AcceptAllResult,
   acceptTransactionReview,
   addCategory,
   addPerson,
@@ -309,6 +310,11 @@ function CategoryPicker({
 }
 
 /* ---------------- Page ---------------- */
+
+function acceptAllNotice({ accepted, left }: AcceptAllResult): string {
+  const done = `Accepted ${fmtCount(accepted)} ${accepted === 1 ? 'suggestion' : 'suggestions'}.`;
+  return left === 0 ? done : `${done} ${fmtCount(left)} still ${left === 1 ? 'needs' : 'need'} a category.`;
+}
 
 export function TransactionsPage({ search, onSearchChange }: { search: string; onSearchChange: (value: string) => void }) {
   const revision = useDatabaseRevision();
@@ -707,7 +713,7 @@ export function TransactionsPage({ search, onSearchChange }: { search: string; o
           <div className="banner banner--review">
             <Icon name="flag" />
             <div className="banner__copy t-small">{fmtCount(filtered.length)} transactions need a check. Open one to accept or change its category, or select several and use <b>Set category</b>.</div>
-            <button type="button" className="banner__action" disabled={readOnly} aria-disabled={readOnly || undefined} title={readOnly ? VIEW_ONLY_HINT : undefined} onClick={() => run(() => { const count = acceptAllReviews(); setNotice(`Accepted ${fmtCount(count)} review suggestions.`); })}>Accept all</button>
+            <button type="button" className="banner__action" disabled={readOnly} aria-disabled={readOnly || undefined} title={readOnly ? VIEW_ONLY_HINT : undefined} onClick={() => run(() => { setNotice(acceptAllNotice(acceptAllReviews())); })}>Accept all</button>
           </div>
         )}
         {notice && <div className="banner banner--success" role="status"><Icon name="check_circle" /><div className="banner__copy t-small">{notice}</div><button type="button" className="banner__action" onClick={() => setNotice('')}>Dismiss</button></div>}

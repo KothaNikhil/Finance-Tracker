@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Database as SqlJsDatabase } from 'sql.js';
+import { eq } from 'drizzle-orm';
 import { prepareQuestions, type AiAnswer } from '@finance-tracker/core/ai/index';
 import {
-  acceptTransactionReview, addCategory, addPerson, addSubcategory, attachTransactionToLoan, createLoan, DatabaseReplacedError,
+  acceptAllReviews, acceptTransactionReview, addCategory, addPerson, addSubcategory, attachTransactionToLoan, createLoan, DatabaseReplacedError,
   deleteCategory, deleteTransaction, getAiCandidates, getAllTransactions, getDataUpdatedAt, saveAiSuggestions, saveTransactions,
   setTransactionCategory, setTransactionNote, setTransactionSelfTransfer,
 } from '@finance-tracker/core/db/repository';
 import { getDb, ReadOnlyError, setReadOnly, type FinanceDatabase } from '@finance-tracker/core/db/runtime';
-import { categoryRules, type TransactionRow } from '@finance-tracker/core/db/schema';
+import { categoryRules, transactions, type TransactionRow } from '@finance-tracker/core/db/schema';
 import { createDatabase, transaction, useDatabase } from './test-database';
 
 /** Nothing in these rows matches a built-in rule. */
@@ -50,6 +51,18 @@ describe('AI suggestions in the database', () => {
 
     expect(byKey('in').needsReview).toBe(false);
     expect(candidateKeys()).toEqual(['in', 'out']);
+  });
+
+  it('accepts all guesses, but keeps rows with no category in review so they can still be suggested', () => {
+    saveTransactions(['guessed', 'blank', 'self'].map((key) => paid(key)));
+    const answers = answersForAll().filter(({ question }) => question.rows.some((row) => row.id === byKey('guessed').id));
+    saveAiSuggestions(getDb(), answers);
+    db.update(transactions).set({ direction: 'self' }).where(eq(transactions.id, byKey('self').id)).run();
+
+    expect(acceptAllReviews()).toEqual({ accepted: 2, left: 1 });
+    expect(['guessed', 'blank', 'self'].map((key) => byKey(key).needsReview)).toEqual([false, true, false]);
+    expect(byKey('guessed').categoryId).toBe(category);
+    expect(candidateKeys()).toEqual(['blank']);
   });
 
   it('saves a guess to review without teaching a rule or changing how the row counts', () => {
