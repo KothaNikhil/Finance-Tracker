@@ -4,7 +4,7 @@
  * in the Supabase client (persisted in AsyncStorage); these are just the verbs the UI calls.
  */
 
-import type { Session } from '@supabase/supabase-js';
+import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 
 import { signInWithGoogleAccount, signOutGoogleAccount } from './google-account';
@@ -50,9 +50,9 @@ export async function getCurrentSession(): Promise<Session | null> {
 }
 
 /** Subscribe to session changes. Returns an unsubscribe function. */
-export function onAuthChange(callback: (session: Session | null) => void): () => void {
+export function onAuthChange(callback: (session: Session | null, event: AuthChangeEvent) => void): () => void {
   const s = getSupabase();
   if (!s) return () => {};
-  const { data } = s.auth.onAuthStateChange((_event, session) => callback(session));
+  const { data } = s.auth.onAuthStateChange((event, session) => callback(session, event));
   return () => data.subscription.unsubscribe();
 }

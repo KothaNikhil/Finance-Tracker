@@ -23,3 +23,13 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
   isCancelledResponse: () => true,
   isNoSavedCredentialFoundResponse: () => true,
 }));
+// Secure storage is a native module too. Reset it in a test with `deleteItemAsync`.
+jest.mock('expo-secure-store', () => {
+  const store = new Map();
+  return {
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
+    getItem: jest.fn((name) => store.get(name) ?? null),
+    setItem: jest.fn((name, value) => void store.set(name, value)),
+    deleteItemAsync: jest.fn(async (name) => void store.delete(name)),
+  };
+});
