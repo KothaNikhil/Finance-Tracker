@@ -16,7 +16,7 @@ export const SEED_CATEGORIES: SeedCategory[] = [
   { name: 'Food & Dining', emoji: '🍽️', subcategories: ['Restaurant', 'Biriyani', 'Dosa', 'Dominos', 'Tea', 'Juice', 'Cake', 'Snacks', 'Burger', 'Gobi rice', 'Egg rice', 'Water bottle', 'Breakfast', 'Sweets', 'Lunch'] },
   { name: 'Groceries', emoji: '🛒', subcategories: ['Vegetables', 'Fruits', 'Curd', 'Milk', 'Eggs', 'Paneer', 'Tulasi', 'Bread', 'Coconut'] },
   { name: 'Bike', emoji: '🏍️', subcategories: ['Fuel', 'Cover', 'Water wash', 'Service', 'Oil change', 'Battery'] },
-  { name: 'Car', emoji: '🚗', subcategories: ['Car EMI', 'Fuel', 'Service', 'FASTag', 'Insurance', 'Connected car subscription', 'Water wash'] },
+  { name: 'Car', emoji: '🚗', subcategories: ['Car EMI', 'Fuel', 'Service', 'FASTag', 'Insurance', 'Connected car subscription', 'Water wash', 'Parking'] },
   { name: 'Commute', emoji: '🚕', subcategories: ['Metro', 'Bus', 'Train', 'Auto', 'Cab', 'Bike taxi'] },
   { name: 'Medicine & Health', emoji: '🏥', subcategories: ['Tablet', 'Scan', 'Appointment', 'Test', 'Health insurance', 'Medicine', 'Milk powder'] },
   { name: 'Recharge', emoji: '🧾', subcategories: ['Mobile', 'Data', 'Wifi', 'DTH'] },
