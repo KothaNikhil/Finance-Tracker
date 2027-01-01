@@ -2,9 +2,13 @@
 import { execSync } from 'node:child_process';
 import { copyFileSync, cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { runnerImport } from 'vite';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const OUTPUT_DIR = `${REPO_ROOT}test-site`;
+
+// The only outside services the test copy may call. Keep in step with `AI_HOSTS` in test-shim.js.
+const AI_SERVICES = ['https://api.groq.com', 'https://generativelanguage.googleapis.com'];
 
 const SECURITY_POLICY = [
   "default-src 'self'",
@@ -12,7 +16,7 @@ const SECURITY_POLICY = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
-  "connect-src 'self' data: blob:",
+  `connect-src 'self' data: blob: ${AI_SERVICES.join(' ')}`,
   "worker-src 'self' blob:",
   "form-action 'none'",
   "base-uri 'self'",
@@ -23,7 +27,7 @@ function replaceOnce(html, pattern, replacement) {
   return html.replace(pattern, replacement);
 }
 
-export function buildTestCopy() {
+export async function buildTestCopy() {
   execSync('npm run build:web', {
     cwd: REPO_ROOT,
     stdio: 'inherit',
@@ -41,6 +45,8 @@ export function buildTestCopy() {
   rmSync(`${REPO_ROOT}web/dist`, { recursive: true, force: true });
   for (const unused of ['_headers', 'privacy.html']) rmSync(`${OUTPUT_DIR}/${unused}`, { force: true });
   copyFileSync(`${REPO_ROOT}test-copy/test-shim.js`, `${OUTPUT_DIR}/test-shim.js`);
+  const { module: sampleData } = await runnerImport(`${REPO_ROOT}test-copy/sample-data.ts`, { root: `${REPO_ROOT}web` });
+  writeFileSync(`${OUTPUT_DIR}/sample.db`, await sampleData.createSampleFile());
 
   let html = readFileSync(`${OUTPUT_DIR}/index.html`, 'utf8');
   html = replaceOnce(html, /<meta name="google-site-verification"[^>]*>\s*/, '');

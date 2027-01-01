@@ -110,6 +110,7 @@ npm workspaces: `packages/*`, `mobile`, `web`.
   sign-out must delete. Never put those keys in the database, Drive, exports or logs.
 - The one exception is `test-copy/`, which keeps test data in the browser and is never deployed. Its
   `test-shim.js` imitates sign-in and Drive: update it when either changes in `web/`.
+  It may call only the two AI services. A new provider must be added to `build.mjs` and the shim.
 - Do not put secrets in `web/`. The Supabase key and Google client ID there are public by design.
 - If you add a service that receives user data, update `web/public/privacy.html`.
 - Keep the `google-site-verification` tag in `web/index.html`. Google uses it to confirm ownership.
