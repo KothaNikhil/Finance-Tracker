@@ -8,6 +8,7 @@
   (transfer tag, or untagged self/received rows) are never re-filed by a note, except one the user taught
   on a money-in row.
 - **No note:** learned payee (VPA, then merchant) → Paytm tag → merchant brand → statement kind.
+  Medicine & Health brands skip payees that treat animals (`ANIMAL_CARE` in `rules.ts`), so those rows ask.
 - **Learning (`learnFromTxn` in `packages/core/src/db/repository.ts`):** a concise note (≤ 2 words) is
   learned *instead of* the payee, so one "snacks" payment doesn't overwrite what a person is usually
   paid for. Without a learnable note, the payee (VPA + merchant) is learned.

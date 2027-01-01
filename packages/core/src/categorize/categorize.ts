@@ -24,8 +24,10 @@
 
 import { fuzzyEqual } from './fuzzy';
 import {
+  ANIMAL_CARE,
   KEYWORD_RULES,
   KIND_DEFAULTS,
+  MED,
   TAG_ALIASES,
   TAG_NEEDS_REVIEW,
   TAG_TRANSFERS,
@@ -210,8 +212,9 @@ function matchBrand(input: CategorizeInput, index: CategoryIndex): CategorySugge
     normalizeText(input.rawDetails),
     normalizeText(input.counterpartyVpa),
   ].join(' ');
+  const isAnimalCare = ANIMAL_CARE.test(haystack);
   for (const rule of KEYWORD_RULES) {
-    if (rule.on !== 'brand') continue;
+    if (rule.on !== 'brand' || (isAnimalCare && rule.category === MED)) continue;
     if (haystack.includes(rule.keyword)) {
       const resolved = resolveByName(index, rule.category, rule.subcategory);
       if (resolved) {

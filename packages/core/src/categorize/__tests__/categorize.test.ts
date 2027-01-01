@@ -118,6 +118,16 @@ describe('categorize — Paytm tags (primary signal)', () => {
 });
 
 describe('categorize — merchant keywords (fallback when no tag)', () => {
+  it.each(['Little Paws Pet Clinic', 'City Veterinary Hospital', 'Dogs and Cats Pharmacy'])(
+    'asks for a category for %s, which treats animals', (counterpartyName) => {
+      expect(categorize(input({ counterpartyName }), INDEX)).toMatchObject({ categoryId: null, needsReview: true });
+    },
+  );
+
+  it.each(['Petrov Clinic', 'Vetri Hospital'])('still files %s as the user\'s own health cost', (counterpartyName) => {
+    expect(categorize(input({ counterpartyName }), INDEX)).toMatchObject({ categoryId: catId('Medicine & Health'), needsReview: false });
+  });
+
   it('matches a brand in the counterparty name', () => {
     const s = categorize(input({ counterpartyName: 'ZEPTO Marketplace' }), INDEX);
     expect(s.categoryId).toBe(catId('Groceries'));
