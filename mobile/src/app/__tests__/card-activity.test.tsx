@@ -51,6 +51,10 @@ jest.mock('@/components/transaction-list', () => ({
 jest.mock('@/components/bottom-sheet', () => ({
   BottomSheet: ({ visible, children }: { visible: boolean; children: ReactNode }) => visible ? children : null,
 }));
+jest.mock('@/components/suggest-categories-sheet', () => {
+  const { Button: MockButton } = jest.requireActual('@/components/button');
+  return { SuggestCategoriesSheet: ({ onReview }: { onReview: () => void }) => <MockButton label="Review suggestions" onPress={onReview} /> };
+});
 jest.mock('@/services/export', () => ({
   shareFilteredToExcel: (filter: TxnFilter, fileName: string) => mockShare(filter, fileName),
 }));
@@ -104,4 +108,12 @@ it('uses the same card mode for the list, gross totals, count, and Excel export'
   } finally {
     alert.mockRestore();
   }
+});
+
+it('shows everything that needs review after an AI run', async () => {
+  const screen = await render(<ActivityScreen />);
+  await fireEvent.press(screen.getByRole('button', { name: 'Suggest categories' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Review suggestions' }));
+  expect(mockListFilter).toHaveBeenLastCalledWith({ needsReview: true });
+  expect(screen.queryByRole('button', { name: 'Review suggestions' })).toBeNull();
 });
