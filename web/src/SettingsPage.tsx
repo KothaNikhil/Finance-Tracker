@@ -691,8 +691,8 @@ function AiKeyField({ provider }: { provider: AiProvider }) {
       return `${provider.name} key saved.`;
     });
   };
-  const remove = () => void run(() => {
-    deleteAiKey(provider.id);
+  const remove = () => void run(async () => {
+    await deleteAiKey(provider.id);
     setHint(null);
     return `${provider.name} key deleted.`;
   });

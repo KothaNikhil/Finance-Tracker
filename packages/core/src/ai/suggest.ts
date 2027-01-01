@@ -12,6 +12,7 @@ import { requestAiJson, type AiFetch, type AiResponse } from './client';
 import { AiError, AiStoppedError, type AiErrorKind } from './errors';
 import type { AiProvider } from './providers';
 import { cleanForAi } from './redact';
+import { countRows } from './summary';
 
 /** A saved transaction that has no category yet. */
 export interface AiCandidate {
@@ -253,9 +254,6 @@ export interface AiRunResult {
   /** Why the run stopped early, or null when it finished. */
   error: Error | null;
 }
-
-const countRows = (questions: readonly AiQuestion[]) =>
-  questions.reduce((total, question) => total + question.rows.length, 0);
 
 async function askBatch(batch: AiQuestion[], options: AiRunOptions, apiKey: string): Promise<{ answers: AiAnswer[]; response: AiResponse }> {
   const response = await requestAiJson({
