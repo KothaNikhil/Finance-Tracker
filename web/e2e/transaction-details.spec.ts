@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import { createSampleDatabase, expect, mockDrive, seedFakeSession, test } from './fixtures';
 
-function paytmStatement(): Buffer {
+function paytmStatement(extraRows: string[][] = []): Buffer {
   const header = ['Date', 'Time', 'Transaction Details', 'Other Transaction Details (UPI ID or A/c No)', 'Your Account', 'Amount', 'UPI Ref No.', 'Order ID', 'Remarks', 'Tags', 'Comment'];
   const rows = [
     ['23/11/2026', '19:05:11', 'Paid to Kiran Rao', 'kiran.rao@okaxis on Paytm', 'HDFC Bank - 09', '-5,000.00', '700000000001', '', 'Loan to Kiran', '', ''],
@@ -9,7 +9,7 @@ function paytmStatement(): Buffer {
     ['22/11/2026', '09:15:00', 'Received from Anil', 'anil@okicici', 'HDFC Bank - 09', '+1,200.00', '700000000003', '', '', '', ''],
   ];
   const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([header, ...rows]), 'Passbook Payment History');
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([header, ...rows, ...extraRows]), 'Passbook Payment History');
   return XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
 }
 
@@ -182,4 +182,25 @@ test('lending dialogs use Paid, Received and Interest with debit/credit checks',
   await expect(attach.getByRole('alert')).toHaveText('This is a debit (money out). Choose Paid or Interest.');
   await attach.getByRole('radio', { name: 'Interest' }).click();
   await expect(attach.getByRole('alert')).toHaveCount(0);
+});
+
+test('"Also apply to other rows" starts unticked', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await seedFakeSession(page);
+  await mockDrive(page, await createSampleDatabase());
+  const applyToOthers = page.getByRole('checkbox', { name: /Also apply to/ });
+
+  await page.goto('/transactions');
+  await page.locator('.tbl tbody tr.t-row').getByText('Zomato', { exact: true }).first().click();
+  const panel = page.locator('.w-panel.is-open');
+  await panel.getByRole('button', { name: /^(Change|Pick)/ }).click();
+  await expect(applyToOthers).not.toBeChecked();
+
+  await page.goto('/import');
+  await page.locator('input[type=file]').setInputFiles({ name: 'paytm-two.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: paytmStatement([
+    ['02/11/2026', '09:00:00', 'Paid to Corner Store', 'x@ptys', 'Axis Bank - 15', '-10.00', '600000000901', '', '', '', ''],
+    ['03/11/2026', '09:00:00', 'Paid to Corner Store', 'x@ptys', 'Axis Bank - 15', '-20.00', '600000000902', '', '', '', ''],
+  ]) });
+  await page.locator('.tbl').getByRole('button', { name: /^Category for Corner Store/ }).first().click();
+  await expect(applyToOthers).not.toBeChecked();
 });

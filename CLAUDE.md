@@ -83,6 +83,8 @@ npm workspaces: `packages/*`, `mobile`, `web`.
   earlier row, and a statement with no readable card name groups with the only named card that has
   its last four digits.
 - A card view export (`cardView`) has Spent, Received (card credits) and Net spent, like Activity.
+- Chosen behaviour, keep it: "Also apply to N other rows" in the website's category pickers (Import and
+ Activity) starts unticked.
 
 **Statement files**
 - CSV files go through `parseXlsxBytes` too. It keeps every CSV cell as text, so adapters see dates

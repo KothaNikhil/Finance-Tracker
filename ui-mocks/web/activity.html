@@ -365,7 +365,7 @@
             '<div class="picker__col"><span class="picker__label t-overline muted">GROCERIES ›</span><div class="pop__list">' +
             subs.map(function (s, i) { return '<div class="pop__item' + (i === 1 ? ' is-selected' : '') + '"><span class="grow">' + s + '</span>' + (i === 1 ? '<span class="t-caption muted">suggested</span>' : '') + '</div>'; }).join('') +
             '<div class="pop__item muted">No sub-category</div><div class="pop__item c-accent"><span class="ms ms-16">add</span>New sub-category</div></div></div></div>' +
-            '<div class="pop__foot"><label class="row gap-1 t-small"><span class="cb is-on"><span class="ms">check</span></span>Also apply to 4 other “Swiggy Instamart” rows</label><span class="btn btn--sm btn--primary">Save</span></div></div>';
+            '<div class="pop__foot"><label class="row gap-1 t-small"><span class="cb"><span class="ms">check</span></span>Also apply to 4 other “Swiggy Instamart” rows</label><span class="btn btn--sm btn--primary">Save</span></div></div>';
         }
         function byId(id) { return M.TXNS.filter(function (t) { return t.id === id; })[0]; }
         if (activeId) { renderPanel(byId(activeId)); M.openPanel(); }

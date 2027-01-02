@@ -246,7 +246,7 @@ function CategoryPicker({
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState<number | null>(initialCategoryId ?? categoryRows[0]?.id ?? null);
   const [subId, setSubId] = useState<number | null>(initialSubId);
-  const [applyOthers, setApplyOthers] = useState(true);
+  const [applyOthers, setApplyOthers] = useState(false);
   const [explicitNoSub, setExplicitNoSub] = useState(false);
   useDismiss(true, ref, onClose);
   const q = query.trim().toLowerCase();
