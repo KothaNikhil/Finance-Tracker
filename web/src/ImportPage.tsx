@@ -1164,7 +1164,7 @@ function CategoryPicker({ anchor, index, current, suggested, payee, sameCount, o
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<CategoryChoice | null>(current);
   const [activeId, setActiveId] = useState<number | null>(current?.categoryId ?? index.categories[0]?.id ?? null);
-  const [alsoSame, setAlsoSame] = useState(true);
+  const [alsoSame, setAlsoSame] = useState(false);
   const [position, setPosition] = useState({ top: anchor.bottom + 4, left: anchor.left });
 
   useLayoutEffect(() => {
