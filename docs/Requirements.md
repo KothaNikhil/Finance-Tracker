@@ -95,6 +95,7 @@ this correctly:
   file and an "April–July" file that includes May again), the app must **detect and skip
   duplicates**. Use the *UPI Ref No.* to spot the same transaction; if that's missing, use
   the *Order ID*; if both are missing, use Date + Time + Amount + who it was with.
+  A payment and its refund can share one UPI Ref No. They are **not** duplicates: keep both.
 - **Use my Paytm tag as a starting hint** for the category (Paytm's `#🥘 Food` → my
   **Food & Dining** category), but the app should still let me change it.
 - **Handle emojis** in tags correctly (don't crash or show broken symbols).

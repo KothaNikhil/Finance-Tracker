@@ -17,6 +17,7 @@ import { axisAdapter } from '../adapters/axis';
 import { field } from '../adapters/bank-common';
 import { kvbAdapter } from '../adapters/kvb';
 import { sbiAdapter } from '../adapters/sbi';
+import { indexKnownTxns } from '../dedupe';
 import { runImport } from '../pipeline';
 import type { SourceAdapter } from '../types';
 import { workbookToSheets } from '../xlsx';
@@ -70,8 +71,8 @@ suite('bank real-file import', () => {
 
   it('cross-source dedupe: a shared UPI ref collapses Axis + KVB (no double count)', () => {
     const axis = runImport(readSheets(AXIS), [axisAdapter]);
-    const keys = new Set(axis.newTxns.map((t) => t.dedupeKey));
-    const kvb = runImport(readSheets(KVB), [kvbAdapter], keys);
+    const known = indexKnownTxns(axis.newTxns);
+    const kvb = runImport(readSheets(KVB), [kvbAdapter], known);
     // The Axis↔KVB self-transfer (IMPS 606038652798) appears in both → recognised as a duplicate.
     expect(kvb.duplicates.length).toBeGreaterThan(0);
     expect(kvb.newTxns.length + kvb.duplicates.length).toBe(kvb.parsed.length);
@@ -98,8 +99,8 @@ sbiSuite('SBI real-file import', () => {
 
   it('cross-source dedupe: the shared UPI ref collapses the Axis + SBI legs of one transfer', () => {
     const axis = runImport(readSheets(AXIS), [axisAdapter]);
-    const keys = new Set(axis.newTxns.map((t) => t.dedupeKey));
-    const sbi = runImport(readSheets(SBI), [sbiAdapter], keys);
+    const known = indexKnownTxns(axis.newTxns);
+    const sbi = runImport(readSheets(SBI), [sbiAdapter], known);
     // RRN 618411469877 (Axis→SBI "Car" transfer) is in both files → the SBI leg is a duplicate,
     // and both legs are self-transfers, so the ₹27,000 never counts as spend or income.
     expect(sbi.duplicates.some((t) => t.sourceRef === '618411469877')).toBe(true);

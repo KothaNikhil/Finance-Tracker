@@ -13,6 +13,7 @@ import * as XLSX from 'xlsx';
 
 import { SEED_CATEGORIES } from '../../db/seed';
 import { paytmAdapter } from '../../import/adapters/paytm';
+import { indexKnownTxns } from '../../import/dedupe';
 import { runImport } from '../../import/pipeline';
 import { workbookToSheets } from '../../import/xlsx';
 import { buildCategoryIndex, categorize, normalizeTag, normalizeText } from '../categorize';
@@ -40,8 +41,8 @@ function seedIndex(): CategoryIndex {
 
 function importAll() {
   const may = runImport(workbookToSheets(XLSX.readFile(MAY_FILE)), [paytmAdapter]);
-  const keys = new Set(may.newTxns.map((t) => t.dedupeKey));
-  const aprJul = runImport(workbookToSheets(XLSX.readFile(APR_JUL_FILE)), [paytmAdapter], keys);
+  const known = indexKnownTxns(may.newTxns);
+  const aprJul = runImport(workbookToSheets(XLSX.readFile(APR_JUL_FILE)), [paytmAdapter], known);
   return [...may.newTxns, ...aprJul.newTxns]; // deduped union across both files
 }
 

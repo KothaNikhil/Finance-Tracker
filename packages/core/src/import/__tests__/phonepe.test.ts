@@ -1,5 +1,5 @@
 import { IMPORT_ADAPTERS } from '../formats';
-import { buildDedupeKey } from '../dedupe';
+import { buildDedupeKey, indexKnownTxns, type KnownTxns } from '../dedupe';
 import { runImport } from '../pipeline';
 import { parseXlsxBytes } from '../xlsx';
 
@@ -24,9 +24,9 @@ function line(row: Row): string {
   ].map((cell) => `"${cell}"`).join(',');
 }
 
-function importCsv(rows: Row[], existingKeys?: ReadonlySet<string>) {
+function importCsv(rows: Row[], known?: KnownTxns) {
   const csv = ['Transaction Statement for 9000000000', 'Duration,"01 Oct, 2026 - 31 Oct, 2026"', '', HEADER, ...rows.map(line), ...FOOTER].join('\n');
-  return runImport(parseXlsxBytes(new Uint8Array(Buffer.from(csv, 'utf8'))), IMPORT_ADAPTERS, existingKeys);
+  return runImport(parseXlsxBytes(new Uint8Array(Buffer.from(csv, 'utf8'))), IMPORT_ADAPTERS, known);
 }
 
 const only = (row: Row) => importCsv([row]).parsed[0];
@@ -62,7 +62,8 @@ describe('phonepeAdapter', () => {
   });
 
   it('skips a payment already saved from a bank or Paytm file with the same UTR', () => {
-    const preview = importCsv([{}], new Set([buildDedupeKey({ ...only({}), orderId: null, rawDetails: 'UPI/P2M/600000000001' })]));
+    const bankRow = { ...only({}), orderId: null, rawDetails: 'UPI/P2M/600000000001', accountName: 'Axis Bank' };
+    const preview = importCsv([{}], indexKnownTxns([{ ...bankRow, dedupeKey: buildDedupeKey(bankRow) }]));
     expect(preview.newTxns).toHaveLength(0);
     expect(preview.duplicates).toHaveLength(1);
   });

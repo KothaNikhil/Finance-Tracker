@@ -1,5 +1,5 @@
 import { paytmAdapter } from '../adapters/paytm';
-import { buildDedupeKey, partitionDuplicates } from '../dedupe';
+import { buildDedupeKey, indexKnownTxns, partitionDuplicates } from '../dedupe';
 import type { NormalizedTxn, RawRow } from '../types';
 
 // Build a Paytm "Passbook Payment History" row with the real column headers.
@@ -158,7 +158,7 @@ describe('dedupe', () => {
       );
 
     const batch = [mk('A'), mk('B'), mk('A')]; // 'A' appears twice
-    const result = partitionDuplicates(batch, new Set(['ref:B']));
+    const result = partitionDuplicates(batch, indexKnownTxns([mk('B')]));
 
     expect(result.unique.map((t) => t.dedupeKey)).toEqual(['ref:A']); // B already existed; second A is dup
     expect(result.duplicates).toHaveLength(2);

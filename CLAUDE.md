@@ -89,6 +89,10 @@ npm workspaces: `packages/*`, `mobile`, `web`.
  and UTR numbers exactly as printed. Do not read a CSV with plain `XLSX.read`.
 - UPI rows match across Paytm, PhonePe and bank files by UTR (`sourceRef`). The first file imported
  owns the row. PhonePe gives only the last 4 digits, so its account name is `Account ••1234`.
+- A refund can share its payment's UTR. `partitionDuplicates` (`import/dedupe.ts`) keeps both when the
+ sides are opposite and the account matches or the wording says refund. The second one's key ends in
+ `:in` or `:out`. Opposite sides on two accounts are still one own-account transfer. Save the rows it
+ returns, not the parsed ones, because their keys can differ.
 
 **View only (edit lock)**
 - One device edits at a time. Others are view only.
