@@ -85,7 +85,7 @@ import {
   acceptAllReviews,
   clearPendingImport,
   getCategoryIndex,
-  getExistingDedupeKeys,
+  getKnownTxns,
   getLearnedRules,
   getPendingImport,
   reconcileDuplicatesFromImport,
@@ -230,7 +230,7 @@ export default function ImportScreen() {
   const preparePreview = useCallback((sheets: SheetLike[], fileName: string) => {
     // Reads current dedupe/category snapshots, but deliberately performs no writes. Save re-runs
     // dedupe from the original parsed sheets so this preview can safely become stale.
-    const preview = runImport(sheets, IMPORT_ADAPTERS, getExistingDedupeKeys());
+    const preview = runImport(sheets, IMPORT_ADAPTERS, getKnownTxns());
     const categoryIndex = getCategoryIndex();
     const learnedRules = getLearnedRules();
     const dryRun = dryRunImportPreview(preview, categoryIndex, learnedRules);
@@ -475,7 +475,7 @@ export default function ImportScreen() {
       const finalPreview = runImport(
         prepared.sheets,
         IMPORT_ADAPTERS,
-        getExistingDedupeKeys(),
+        getKnownTxns(),
       );
       const addedCount = saveTransactions(
         applyCardPaymentOverrides(finalPreview.newTxns, prepared.cardPaymentOverrides),

@@ -187,7 +187,7 @@ jest.mock('@/hooks/use-transactions', () => ({
 }));
 
 jest.mock('@/services/db/repository', () => ({
-  getExistingDedupeKeys: () => new Set(mockDb.txns.map((r) => r.txn.dedupeKey)),
+  getKnownTxns: () => new Map(mockDb.txns.map((r) => [r.txn.dedupeKey, r.txn])),
   getCategoryIndex: () => mockCategoryIndex(),
   getLearnedRules: () => [],
   saveTransactions: (
@@ -408,6 +408,28 @@ describe('importing several statements in one session', () => {
       'Paytm_May.xlsx',
       'Paytm_Jun.xlsx',
     ]);
+  });
+
+  it('saves a failed payment and the refund that shares its reference number', async () => {
+    const screen = await render(<ImportScreen />);
+    const rows = [
+      row('04/12/2026', 'Received from Paytm', '+599.05', 'REF-FAILED'),
+      row('03/12/2026', 'Paid to IRCTC Ticketing', '-599.05', 'REF-FAILED'),
+    ];
+
+    await pickFile(screen, 'Paytm_Dec.xlsx', rows);
+    await save(screen);
+    await done(screen);
+
+    const keys = ['ref:REF-FAILED', 'ref:REF-FAILED:out'];
+    expect(mockDb.txns.map((r) => r.txn.dedupeKey)).toEqual(keys);
+    expect(mockDb.reconciledKeys).toEqual([[]]);
+
+    // The same rows again are all duplicates, each matched to its own saved row.
+    await pickFile(screen, 'Paytm_Dec_again.xlsx', rows);
+    await save(screen);
+    expect(mockDb.txns).toHaveLength(2);
+    expect(mockDb.reconciledKeys).toEqual([[], keys]);
   });
 
   it('keeps session totals cumulative and reverts only the most recent import', async () => {

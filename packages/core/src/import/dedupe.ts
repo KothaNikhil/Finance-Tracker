@@ -4,8 +4,12 @@
  *
  * The strongest id wins: the UPI reference number, then the Order ID, then a composite of
  * date + time + amount + counterparty. This mirrors what a human would eyeball as "the same".
+ *
+ * A refund can carry the reference number of the payment it returns. Those are two movements of
+ * money, so the second one to arrive gets its own key: see {@link partitionDuplicates}.
  */
 
+import { compactName } from './adapters/bank-common';
 import type { NormalizedTxn } from './types';
 
 /** Fields needed to compute a dedupe key (a subset of NormalizedTxn). */
@@ -39,6 +43,43 @@ export function buildDedupeKey(txn: DedupeInput): string {
   return `c:${txn.isoDate}|${txn.time ?? ''}|${txn.paise}|${txn.direction}|${who}|${details}`;
 }
 
+/** What identifies a known row. Stored rows and freshly parsed ones both fit. */
+export interface KnownTxn {
+  dedupeKey: string;
+  direction: string;
+  /** Side before the row was marked a self-transfer, when it was. */
+  originalDirection?: string | null;
+  kind: string;
+  accountName: string | null;
+}
+
+export type KnownTxns = ReadonlyMap<string, KnownTxn>;
+
+export function indexKnownTxns(rows: readonly KnownTxn[]): Map<string, KnownTxn> {
+  return new Map(rows.map((row) => [row.dedupeKey, row]));
+}
+
+const sideOf = (txn: KnownTxn): string => txn.originalDirection ?? txn.direction;
+
+/** Paytm adds account digits to the bank's name: "Axis Bank - 15" is the bank file's "Axis Bank". */
+function isSameAccount(a: string | null, b: string | null): boolean {
+  const first = compactName(a);
+  const second = compactName(b);
+  if (first === '' || second === '') return first === second;
+  return first.startsWith(second) || second.startsWith(first);
+}
+
+/**
+ * True when two rows sharing a reference are a payment and its refund. Opposite sides alone are not
+ * enough: a transfer between two of the user's own accounts also shows as out in one and in in the
+ * other, and that is one movement.
+ */
+function isPaymentAndRefund(a: KnownTxn, b: KnownTxn): boolean {
+  const sides = [sideOf(a), sideOf(b)];
+  if (!sides.includes('in') || !sides.includes('out')) return false;
+  return a.kind === 'refund' || b.kind === 'refund' || isSameAccount(a.accountName, b.accountName);
+}
+
 export interface PartitionResult {
   /** Transactions not seen before (and not repeated within this batch). */
   unique: NormalizedTxn[];
@@ -48,22 +89,30 @@ export interface PartitionResult {
 
 /**
  * Split an incoming batch into brand-new transactions vs duplicates.
- * `existingKeys` are dedupe keys already stored in the database.
+ * `existing` holds the rows already stored in the database, by dedupe key.
+ *
+ * The first of a payment and its refund keeps the plain key, and the other gets the key plus its
+ * side. Files list them in either order, so the key with the side is always looked up first.
  */
 export function partitionDuplicates(
   incoming: NormalizedTxn[],
-  existingKeys: ReadonlySet<string> = new Set(),
+  existing: KnownTxns = new Map(),
 ): PartitionResult {
-  const seen = new Set<string>(existingKeys);
+  const seen = new Map<string, KnownTxn>(existing);
   const unique: NormalizedTxn[] = [];
   const duplicates: NormalizedTxn[] = [];
 
   for (const txn of incoming) {
-    if (seen.has(txn.dedupeKey)) {
+    const sideKey = `${txn.dedupeKey}:${txn.direction}`;
+    const match = seen.get(txn.dedupeKey);
+    if (seen.has(sideKey)) {
+      duplicates.push({ ...txn, dedupeKey: sideKey });
+    } else if (match && !isPaymentAndRefund(match, txn)) {
       duplicates.push(txn);
     } else {
-      seen.add(txn.dedupeKey);
-      unique.push(txn);
+      const fresh = match ? { ...txn, dedupeKey: sideKey } : txn;
+      seen.set(fresh.dedupeKey, fresh);
+      unique.push(fresh);
     }
   }
 

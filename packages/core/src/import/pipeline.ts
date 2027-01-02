@@ -12,7 +12,7 @@ import type {
   SuggestionVia,
 } from '../categorize/types';
 import { classifyImportCardPayment } from './card-payments';
-import { partitionDuplicates } from './dedupe';
+import { partitionDuplicates, type KnownTxns } from './dedupe';
 import type { NormalizedTxn, SheetLike, SourceAdapter } from './types';
 
 /** One row that could not be parsed, with why. */
@@ -72,7 +72,7 @@ export function chooseAdapter(sheets: SheetLike[], adapters: readonly SourceAdap
 
 /**
  * Run the import over already-parsed sheets.
- * `existingKeys` are dedupe keys already in the database (empty on a first import).
+ * `existing` holds the rows already in the database, by dedupe key (empty on a first import).
  *
  * A row that `normalize` rejects is handed to the adapter's `salvage` (if any) so it's kept as a
  * needs-review transaction rather than silently dropped — only rows that aren't transactions at
@@ -81,7 +81,7 @@ export function chooseAdapter(sheets: SheetLike[], adapters: readonly SourceAdap
 export function runImport(
   sheets: SheetLike[],
   adapters: readonly SourceAdapter[],
-  existingKeys: ReadonlySet<string> = new Set(),
+  existing: KnownTxns = new Map(),
 ): ImportPreview {
   const adapter = chooseAdapter(sheets, adapters);
   const sheet = adapter.selectSheet(sheets);
@@ -108,7 +108,7 @@ export function runImport(
     }
   }
 
-  const { unique, duplicates } = partitionDuplicates(parsed, existingKeys);
+  const { unique, duplicates } = partitionDuplicates(parsed, existing);
 
   let totalDebitPaise = 0;
   let totalCreditPaise = 0;

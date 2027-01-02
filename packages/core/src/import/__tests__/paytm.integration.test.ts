@@ -12,6 +12,7 @@ import * as path from 'path';
 import * as XLSX from 'xlsx';
 
 import { paytmAdapter } from '../adapters/paytm';
+import { indexKnownTxns } from '../dedupe';
 import { runImport } from '../pipeline';
 import { workbookToSheets } from '../xlsx';
 
@@ -59,9 +60,9 @@ suite('Paytm real-file import', () => {
 
   it('does NOT double-count: May rows re-appear as duplicates inside the Apr–Jul file', () => {
     const may = runImport(readSheets(MAY_FILE), [paytmAdapter]);
-    const existingKeys = new Set(may.newTxns.map((t) => t.dedupeKey));
+    const known = indexKnownTxns(may.newTxns);
 
-    const aprJul = runImport(readSheets(APR_JUL_FILE), [paytmAdapter], existingKeys);
+    const aprJul = runImport(readSheets(APR_JUL_FILE), [paytmAdapter], known);
 
     // Every May transaction shows up again in the wider file → all counted as duplicates.
     expect(aprJul.duplicates.length).toBeGreaterThanOrEqual(may.newTxns.length);
@@ -73,8 +74,8 @@ suite('Paytm real-file import', () => {
 
   it('is idempotent: importing the same file twice adds nothing the second time', () => {
     const first = runImport(readSheets(MAY_FILE), [paytmAdapter]);
-    const keys = new Set(first.newTxns.map((t) => t.dedupeKey));
-    const second = runImport(readSheets(MAY_FILE), [paytmAdapter], keys);
+    const known = indexKnownTxns(first.newTxns);
+    const second = runImport(readSheets(MAY_FILE), [paytmAdapter], known);
     expect(second.newTxns).toHaveLength(0);
   });
 });

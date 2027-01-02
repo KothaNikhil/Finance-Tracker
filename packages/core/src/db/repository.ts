@@ -54,6 +54,7 @@ import {
   cardPaymentFromDuplicate,
   classifyImportCardPayment,
 } from '../import/card-payments';
+import { indexKnownTxns, type KnownTxn } from '../import/dedupe';
 import type { NormalizedTxn } from '../import/types';
 import { cardAccountNamesQuery } from './queries/cards';
 import {
@@ -69,10 +70,15 @@ import {
 /** Notes longer than this many words are too free-form to learn as a rule. */
 const MAX_LEARNED_NOTE_WORDS = 2;
 
-/** All dedupe keys already stored — passed to the import pipeline to skip duplicates. */
-export function getExistingDedupeKeys(): Set<string> {
-  const rows = getDb().select({ k: transactions.dedupeKey }).from(transactions).all();
-  return new Set(rows.map((r) => r.k));
+/** Every stored row's identity by dedupe key — passed to the import pipeline to skip duplicates. */
+export function getKnownTxns(): Map<string, KnownTxn> {
+  return indexKnownTxns(getDb().select({
+    dedupeKey: transactions.dedupeKey,
+    direction: transactions.direction,
+    originalDirection: transactions.originalDirection,
+    kind: transactions.kind,
+    accountName: transactions.accountName,
+  }).from(transactions).all());
 }
 
 /** Every stored transaction row (one-shot read used by the Excel export). */
@@ -286,7 +292,7 @@ export function saveTransactions(
   // Re-check against what's actually stored (and dedupe within the batch) so a double-tapped Save, a
   // re-import, or a stale caller snapshot can't create an EMPTY import batch or double-insert. Only
   // genuinely-new rows get a batch — otherwise we'd leave a 0-transaction ghost statement behind.
-  const existing = getExistingDedupeKeys();
+  const existing = getKnownTxns();
   const seen = new Set<string>();
   const fresh = txns.filter((t) => {
     if (existing.has(t.dedupeKey) || seen.has(t.dedupeKey)) return false;
@@ -392,7 +398,7 @@ async function saveImportBatchInSteps(
   { onProgress, pause = () => Promise.resolve() }: ImportBatchOptions,
 ): Promise<number> {
   const db = getDb();
-  const existing = getExistingDedupeKeys();
+  const existing = getKnownTxns();
   const seen = new Set<string>();
   const freshFiles = files
     .map((file) => ({

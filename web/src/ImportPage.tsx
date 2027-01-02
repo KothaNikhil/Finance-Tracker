@@ -14,7 +14,7 @@ import type { NormalizedTxn, SheetLike } from '@finance-tracker/core/import/type
 import type { CategoryIndex } from '@finance-tracker/core/categorize/types';
 import {
   getCategoryIndex,
-  getExistingDedupeKeys,
+  getKnownTxns,
   getLastImport,
   getLearnedRules,
   countPendingCardPayments,
@@ -120,12 +120,12 @@ function readBytes(file: File, onProgress: (fraction: number) => void): Promise<
 }
 
 function calculatePreviews(files: ImportFile[]): ImportFile[] {
-  const keys = getExistingDedupeKeys();
+  const known = getKnownTxns();
   const previews = files.map((item): ImportFile => {
     if (!item.sheets || item.status === 'reading' || item.status === 'locked' || item.status === 'error' || item.status === 'saved') return item;
     try {
-      const preview = runImport(item.sheets, IMPORT_ADAPTERS, keys);
-      for (const txn of preview.newTxns) keys.add(txn.dedupeKey);
+      const preview = runImport(item.sheets, IMPORT_ADAPTERS, known);
+      for (const txn of preview.newTxns) known.set(txn.dedupeKey, txn);
       const formatName = IMPORT_FORMATS.find((format) => format.adapter.detect(item.sheets!))?.name;
       return { ...item, preview, formatName, status: 'ready', message: '' };
     } catch (error) {

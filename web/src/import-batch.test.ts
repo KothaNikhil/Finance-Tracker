@@ -4,7 +4,7 @@ import * as XLSX from 'xlsx';
 import { isBulkWriteActive, ReadOnlyError, setReadOnly } from '@finance-tracker/core/db/runtime';
 import type { FinanceDatabase } from '@finance-tracker/core/db/runtime';
 import {
-  DatabaseReplacedError, getCategoryIndex, IMPORT_STEP_ROWS, reconcileDuplicatesFromImport, revertImport,
+  DatabaseReplacedError, getCategoryIndex, getKnownTxns, IMPORT_STEP_ROWS, reconcileDuplicatesFromImport, revertImport,
   saveImportBatch, saveTransactions, setCardCreditLabel, setCardPaymentDestination, setTransactionPerson,
   setTransactionSelfTransfer,
 } from '@finance-tracker/core/db/repository';
@@ -15,6 +15,7 @@ import {
 } from '@finance-tracker/core/analytics/card-activity';
 import { cardAccountNamesQuery } from '@finance-tracker/core/db/queries/cards';
 import { setImportCardPayment } from '@finance-tracker/core/import/card-payments';
+import { partitionDuplicates } from '@finance-tracker/core/import/dedupe';
 import { dryRunImportPreview } from '@finance-tracker/core/import/pipeline';
 import type { NormalizedTxn } from '@finance-tracker/core/import/types';
 import { seedDatabase } from '@finance-tracker/core/db/seed-database';
@@ -292,5 +293,20 @@ describe('grouped import batches', () => {
     }).run();
 
     expect(() => setTransactionPerson(txnId, personId)).toThrow('managed by its loan');
+  });
+});
+
+describe('a payment and its refund sharing a reference', () => {
+  it('saves both, and importing them again adds nothing', async () => {
+    const key = 'ref:633700000001';
+    const payment = { ...transaction(key), paise: 59_905 };
+    const refund = { ...payment, direction: 'in' as const, kind: 'received' as const };
+
+    const first = partitionDuplicates([refund, payment], getKnownTxns());
+    expect(await saveImportBatch([{ sourceLabel: 'december.xlsx', txns: first.unique }])).toBe(2);
+
+    const again = partitionDuplicates([payment, refund], getKnownTxns());
+    expect(again.unique).toEqual([]);
+    expect(again.duplicates.map((txn) => txn.dedupeKey)).toEqual([`${key}:out`, key]);
   });
 });
